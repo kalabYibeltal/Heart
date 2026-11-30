@@ -58,6 +58,15 @@ rapl-set)
     [[ -n ${3:-} ]] && echo $(( $3 * 1000000 )) > $R/constraint_1_power_limit_uw
   done
   "$0" status | grep RAPL ;;
+rapl-set-pkg)   # per-package PL1: rapl-set-pkg W0 W1 ...  (package-0, package-1, ... in order)
+  save_rapl
+  shift; i=0
+  for R in $RAPLS; do
+    W=${@:i+1:1}
+    [[ -n $W ]] && echo $(( W * 1000000 )) > $R/constraint_0_power_limit_uw
+    i=$((i+1))
+  done
+  "$0" status | grep RAPL ;;
 rapl-raise)
   save_rapl
   for R in $RAPLS; do for c in 0 1; do cat $R/constraint_${c}_max_power_uw > $R/constraint_${c}_power_limit_uw || true; done; done

@@ -1,0 +1,5 @@
+pkg0=45W:  pkg0 1037 MHz 45.3 W  pkg1 1559 MHz 45.3 W
+pkg0=50W:  pkg0 1357 MHz 50.6 W  pkg1 1542 MHz 45.5 W
+pkg0=55W:  pkg0 1704 MHz 55.8 W  pkg1 1823 MHz 42.8 W
+pkg0=60W:  pkg0 2008 MHz 60.7 W  pkg1 1542 MHz 45.5 W
+pkg0=65W:  pkg0 2213 MHz 65.7 W  pkg1 1560 MHz 45.7 W

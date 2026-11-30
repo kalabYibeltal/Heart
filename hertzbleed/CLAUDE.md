@@ -429,6 +429,41 @@ TestBlindedLadderMatchesOriginal / TestSharedSecretUnderDefenses
       only +2.5% time (vs prand_8_30: d=0.41 at +9.1%). Pinning just under f_cap is nearly free.
       Next: more N at pins 16/17/15 to bound the residual; check margin across thermal states /
       a second node (f_cap differs per node, so the pin needs per-node calibration).
+- [x] 2026-11-29 CLASS 4 NOISE RESULT (data/matrix-c220g5-noise-1129-1725, PL1 52/45 W, N=599/side,
+      6 rounds; `round_stats.py` → round_stats.txt; CIs are over ROUNDS, see methodology note):
+        config        f0 / f1 ms      Δ ms [95% CI]        σ_w    d [95% boot]     K99        slowdown
+        none          579.9/572.6   −7.2 [−11.1,−3.4]    20.2   0.36 [0.23,0.48]   169         —
+        noise_1000    604.3/590.6  −13.7 [−22.5,−5.0]    21.1   0.65 [0.35,0.92]    51        +3.7%
+        noise_10000   678.6/670.7   −7.9 [−33.9,+18.1]   20.0   0.40 [0.03,1.34]   138       +17.1%
+        noise_30000   769.5/757.0  −12.5 [−33.9,+8.9]    22.7   0.55 [0.03,1.22]    72       +32.4%
+        noise_100000 1039.0/1047.7  +8.8 [−15.8,+33.3]  108.9   0.08 [0.00,0.25]  ≳350 (CI)  +81.1%
+      FINDINGS:
+      1. Up to +32% time, noise gives NO measurable reduction (d unchanged within CI; σ_w barely moves).
+         Reason: the measurement is a batch makespan and the Go scheduler load-balances 300 goroutines
+         over 40 threads, so makespan ≈ total work / 40 → all ~600 draws per sample average out
+         (σ_n ≈ N/√12·√600/40 ≈ 5 ms at N=30 ms; measured ~10). Noise must grow ~√(batch) to matter.
+      2. At 100 ms/ladder (noise > the decaps work itself) σ_w jumps 5× (23 → 109 ms): the batch gets
+         lumpy and the makespan TAIL (last few goroutines' draws) dominates. Only here does d drop:
+         d_meas 0.08 vs model d_pred = |Δ_ref|/σ_w = 0.07 → the model d = Δ/√(σ0²+σn²) holds; Δ itself
+         is unchanged (CI includes −7.2). ⇒ the leak is still there; averaging needs ≈(σ/Δ)² ≈ 30× more
+         samples (K99 ≈ 4–5k), each 1.8× slower. Weak defense: finite K99, quadratic in overhead at best.
+      3. METHODOLOGY: per-round Δ varies far more than sampling error (baseline −11..−3 ms; with noise
+         −46..+46 ms). Per-sample SE of d (≈0.058 at N=599, used in all earlier entries) UNDERSTATES the
+         uncertainty → re-run round_stats.py on the Class 2 matrices before quoting "undetectable" bounds.
+         The added between-round variance under noise is partly an artifact: f0/f1 run in SEPARATE
+         processes (a real attacker against one server process would not pay it). Cause not identified.
+      Power: all configs at the cap (pkg0 51.8 W, pkg1 44.8 W); busy MHz 1520–1675 (lower with more spin).
+- [x] 2026-11-29 (setup for the above) 3rd c220g5 node (node0.kalab-328672). PACKAGE MISMATCH:
+      at 45 W on both packages, pkg0 ran at 1070 MHz and pkg1 at 1570 MHz (same SKU). Baseline there
+      (data/matrix-c220g5-noise-1129-1700, none only): 733/723 ms, Δ=−1.35%, pooled SD 36.6 ms
+      (round means swing 660–760 ms), d=0.27 → too weak for a noise sweep, so it was stopped.
+      Calibration (data/rapl-pkg-calib-*, `rapl_pkg_calib.sh`): pkg0 45/50/55/60/65 W →
+      1037/1357/1704/2008/2213 MHz (~70 MHz/W); pkg1 at 45 W ≈ 1550. ⇒ use PER-PACKAGE PL1
+      `hbctl.sh rapl-set-pkg 52 45` (new command). Paper point: "45 W" is not a portable operating
+      point; even the two sockets of one node need separate calibration (cf. f_cap per node above).
+      Sweep relaunched: `RAPL="52 45" class4_eval.sh` → data/matrix-c220g5-noise-1129-*, configs
+      none, noise_1000/10000/30000/100000 (U[0,N µs] busy-spin per ladder; ~15 draws per CPU per
+      ALL_DURATION sample, so per-sample noise SD ≪ N). Model to test: d = Δ/√(σ0²+σn²).
 - (superseded) 2026-11-24 RANGE SWEEP plan ("dream result" = a security/performance DIAL):
       raise the random range into turbo so the 45 W cap SOMETIMES throttles → partial
       leak with K99 between 51 and undetectable (e.g. 100, 500, …). Configs:

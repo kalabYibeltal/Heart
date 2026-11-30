@@ -10,6 +10,7 @@
 #   DEFENSES="none noise50us" ROUNDS=5 ./run_defense_matrix.sh
 #   DRY=1 ./run_defense_matrix.sh           # print commands only
 #   DEFENSES="prand_8_30 prand_22_30" ...   # random P-state over ratios A..B
+#   DEFENSES="noise_1000 noise_20000" ...   # Class 4 noise U[0, N µs] per ladder
 #   POWERLOG=1 ...                          # turbostat Busy%/MHz/PkgWatt per defense -> <d>_power.txt
 #
 # Pre-req (see CLAUDE.md "Experiment protocol"): idle node, hbctl.sh quiet,
@@ -55,6 +56,10 @@ for d in $DEFENSES; do
   # prand_A_B = random P-state per chunk (14 chunks, no worker pool), ratios A..B
   if [[ $d =~ ^prand_([0-9]+)_([0-9]+)$ ]]; then
     ENVS[$d]="HB_STAGES=14 HB_PSTATE_RAND=1 HB_PSTATE_BACKEND=$PSTATE_BACKEND HB_PSTATE_RATIOS=$(seq -s, ${BASH_REMATCH[1]} ${BASH_REMATCH[2]})"
+  fi
+  # noise_U = busy-spin U[0, U µs] after every top-level ladder (Class 4)
+  if [[ $d =~ ^noise_([0-9]+)$ ]]; then
+    ENVS[$d]="HB_NOISE_NS=$(( BASH_REMATCH[1] * 1000 ))"
   fi
   [[ -v ENVS[$d] ]] || { echo "unknown defense $d"; exit 1; }
   tspid=
