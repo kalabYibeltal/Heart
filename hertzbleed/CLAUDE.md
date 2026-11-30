@@ -104,6 +104,25 @@ channel but NOT the Hamming-DISTANCE (bit-transition) channel. Partial
 defense. Good example of "which sub-channel does each defense actually
 close" — a fine-grained axis reviewers will value.
 
+## CHECKPOINT 2026-11-29 (end of session, node0.kalab-328672 expired) — RESUME HERE
+Done this session (all results in the milestone log + "Class 1 validation — RESULTS LOG" at the end):
+- Class 4 noise sweep DONE: weak defense; no effect up to +32% time, d 0.36→0.08 only at +81%
+  (noise 100 ms/ladder), leak Δ unchanged → averageable.
+- Class 1 CIRCL validation: priorities 1 (leak check: no leak, 30000/30000 rejected), 2 (cost
+  +11.7%), 4a (toy enumeration p=71/107/431: 42.3M accepted inputs, zero zeros) DONE.
+- New tools: `hbctl.sh rapl-set-pkg W0 W1`, `rapl_pkg_calib.sh`, `class4_eval.sh` (also used for
+  Class 1 via DEFENSES=), `analysis/round_stats.py` (round-level CIs), `toy/toycln.c`.
+NEXT (in order):
+1. NEW NODE: per-package RAPL calibration first (`rapl_pkg_calib.sh`), then a fresh `none`.
+   Run NOTHING else on the node during a matrix (contaminated a round this session).
+2. Re-run `round_stats.py` on the old Class 2 matrices (cliffpin-1127, pinedge-1128, range-1124)
+   — the per-sample SE 0.058 understated uncertainty; the "undetectable" bounds need redoing.
+3. Class 1 item 4b (toy harness: flag F_p-subfield / low-HW structured values, not just zeros),
+   4c (write the structural proof), 3 (fuzz DeriveSecretB, Sage differential), 5 (5fa296f cmov
+   comparison: same leak+cost protocol).
+4. Optional: more rounds for `validate` (6 rounds only bounds d < ~0.6); toy p=647 (e3=4) sampled.
+5. Still open from before: Class 3 compensating dummy load; turbo-off adopt runs; DVFS τ bench.
+
 ## CloudLab quickstart (NEW NODE / NEW SESSION: START HERE)
 Repo: github.com/kalabYibeltal/Heart (this file = Heart/hertzbleed/CLAUDE.md).
 The patched CIRCL tree (1fc3638 + circl.patch + defense code) is committed
@@ -478,8 +497,8 @@ TestBlindedLadderMatchesOriginal / TestSharedSecretUnderDefenses
 - [x] 2026-11-25 (m510 again; c220g5 unavailable) CIRCL patch found and analysed: 10923e8 = CLN
       ciphertext validation in DeriveSecretB. It rejects 15/15 attack cts. See the "CIRCL's deployed
       Hertzbleed patch" section. Go 1.21.13 installed by hand on this node (setup-cloudlab.sh not run).
-- [ ] Ciphertext validation, remaining: end-to-end Decapsulate overhead + sike_local run with
-      validation enabled (expect no leak).
+- [x] 2026-11-29 Ciphertext validation: end-to-end Decapsulate overhead (+11.7%) + sike_local
+      run with validation (no leak) + toy enumeration (no zeros). See Class 1 RESULTS LOG.
 - [ ] Turbo-off / pin-min Class 2 adopt runs (`hbctl.sh turbo off`).
 - [ ] Compensating dummy-load (Class 3) still untested.
 
@@ -514,3 +533,122 @@ DESCRIBE + CITE (no code):
 Baseline AVERAGING CURVE: signal distinguishability at K=1,10,100,1000,
 10000 measurements. Powers: noise-injection eval, rate-limit analysis,
 key-rotation analysis, the formal section, and the baseline anchor.
+
+
+## Class 1 — CIRCL validation (CLN test): remaining verification work
+Done so far: commit 10923e8 found and analysed; cln_probe_test.go (5/5 honest pass,
+15/15 attack cts rejected at CHECK 3); cost ESTIMATE from parts ≈ +13–15% of decaps (m510).
+Priority order (do 1, 2 and 4a first):
+
+1. EMPIRICAL LEAK CHECK (cheap, needed for the matrix)
+   - sike_local at 45 W/pkg on c220g5 with validation enabled in DeriveSecretB, plus a
+     same-session `none` run. Expect d≈0 (every attack ct rejected before the ladder).
+   - NOTE for the write-up: reject skips the ~14 ms ladder+isogeny, so validated runs are
+     much FASTER. Same for flip0 and flip1 ⇒ not a leak (depends only on the public ct).
+
+2. REAL COST (cheap)
+   - End-to-end Decapsulate on honest cts, with vs without validation (replaces the
+     component estimate; CIRCL/paper say ~5–11%). Measure on c220g5 too (same HW as matrix).
+
+3. IMPLEMENTATION vs SPEC (medium; most likely place for a real bug)
+   - Differential test: SageMath reference CLN vs CIRCL Go code on random inputs + edge
+     cases: X=0, Z=0, twist points, order 3^k with k<239, P=±Q, non-canonical encodings (≥p).
+   - Go native fuzzing of DeriveSecretB on random x(P), x(Q), x(P−Q): every ACCEPTED input
+     must have order exactly 3^239; no panics.
+   - Hardcode e3 (137/159/239) instead of float math + a test asserting it. Small contribution.
+
+4. COMPLETENESS (the open research question; De Feo et al. left it open)
+   a. Toy-prime enumeration (SageMath): same SIDH structure over a tiny prime (e.g.
+      p = 2^4·3^3−1 = 431, then a few others). Enumerate all (P, Q, P−Q); flag any input
+      that passes CLN AND produces a secret-dependent projective zero for some key.
+      None found = strong (not complete) evidence; one found = headline result.
+   b. F_p-subfield trigger, same harness: inputs that pass CLN but send ONE key-bit branch
+      into F_p (imaginary half stays 0 = persistent HW difference without a zero).
+   c. Write the structural proof: valid basis ⇒ every ladder register is aP+bQ of 3-power
+      order ⇒ never T (order 2) or O. Short paper-and-pencil proof for the paper.
+   d. Scope gap to state: only side B (DeriveSecretB) is validated; static-A raw SIDH
+      users are unprotected.
+
+5. COMPARE WITH ALTERNATIVES (medium; fills the characterization axes)
+   - 5fa296f (constant-time in-ladder cmov of a random point, the fix 10923e8 replaced):
+     same leak + cost measurement. Case study: fix-inside-ladder vs reject-before-ladder.
+   - Our blinding (P'=P+[r]Q, ladder 2.4× on m510): cost/effort/generality vs validation.
+   - Generality (qualitative row, no experiment): CLN is SIKE-specific; does not transfer
+     to ECDSA nonce, Kyber NTT, McEliece Hertzbleed targets.
+
+### Class 1 validation — RESULTS LOG (append as results come in)
+Code (2026-11-29, node0.kalab-328672 c220g5):
+- `HB_VALIDATE=1` / `DefenseConfig.Validate`: port of upstream 10923e8 `PublicKeyValidation`
+  into `p751/defense.go` (same checks, same order; `fp2IsZero` instead of upstream's `isZero`,
+  which our base lacks; e3 by INTEGER math `e3ForBits`, asserted equal to the float formula for
+  137/159/239). Hooked into `DeriveSecretB` in core.go exactly where upstream has it (reject →
+  ss = crypto/rand, return). Counters `ValidateOK` / `ValidateReject` in DEFENSE_STATS.
+- Tests `p751/validate_test.go`: TestE3MatchesFloat, TestValidationMatchesProbe (port == probe),
+  TestValidationEndToEnd (honest ss unchanged, also with chunk+blind; attack ss random per call;
+  counters), TestValidationRejectsAttackCts (30/30: bits 1,2,3,5,10,50,100,200,300,376 × 3 keys).
+  All PASS.
+- Matrix config `validate` (= HB_VALIDATE=1) in run_defense_matrix.sh.
+- Bench `dh/sidh/validate_bench_test.go` (BenchmarkDecapsValidation, honest ct, needs -vet=off).
+- Toy harness `defense/toy/toycln.c` (see 4a result below).
+
+RESULT 2 — REAL COST (data/validate-cost-c220g5-1129-2129, honest SIKEp751 Decapsulate,
+  single thread, 10 × 100 decaps per arm, RAPL stock 85 W):
+    stock freq:      22.67 → 25.32 ms   +11.7% [95% CI +11.3, +12.1]
+    HWP pinned 2.2G: 30.16 → 33.73 ms   +11.8% [CI ±0.0]   (3.57 ms ≈ 7.9 Mcycles)
+  ⇒ +11.7–11.8% end to end, frequency-independent (pure work ratio). Component estimate on m510
+  was +13–15% (close). Top of CIRCL's quoted ~5–11%.
+
+RESULT 1 — LEAK CHECK (smoke, 5 iters): sike_local with HB_VALIDATE=1 → ValidateReject 1500/1500,
+  ValidateOK 0; Ladders 2400 = 900 setup + 1500 re-encryption A-ladders ⇒ the secret-key B ladder
+  NEVER runs in the attack loop. ALL_DURATION ≈ 245 ms vs ≈ 575 ms unvalidated (fast reject path,
+  same for flip0/flip1). Full matrix (none + validate, PL1 52/45 W, 6 rounds × 100 × flip0/1):
+  data/matrix-c220g5-validate-1129-2201.
+  none (same session): 594.5/585.0 ms, Δ=−9.6 ms [−28.9,+9.8 over rounds], σ_w 29.7, d=0.32
+    [0.02,0.98], K99≈208; pkg0 1635 MHz 51.8 W, pkg1 1579 MHz 44.8 W. Per-round Δ: −20.2 −6.7
+    +22.3 −32.4 −14.4 −5.9. ⚠ ROUND 3 CONTAMINATED BY ME: the p=71 toycln run (40 threads,
+    ~50 CPU-s) overlapped r3 f1 (σ 73 ms vs ~22 normal). Excluding r3: Δ=−15.9 ms, 5/5 negative
+    ⇒ the leak is present in this session. LESSON: run NOTHING else on the node during a matrix.
+  validate: 375.6/372.5 ms, Δ=−3.2 ms [−12.3,+6.0], p=0.41, σ_w 16.5, d=0.19 [0.01,0.60] (NOT
+    significant); per-round Δ +6.8 −9.0 −17.2 +0.9 −2.9 +2.4 (mixed sign, vs baseline's 5/5
+    negative). All 12 runs: ValidateReject 30000/30000, ValidateOK 0 (B ladder never executed).
+    −36.6% time vs none (reject path skips ladder+isogeny; same for flip0/flip1 since it depends
+    only on the public ct). pkg0 1642 MHz 51.7 W, pkg1 1596 MHz 44.5 W.
+  ⇒ RESULT 1: NO DETECTABLE LEAK with validation, and mechanistically none is possible for this
+    ct (secret-key ladder never runs). Statistically this run only bounds d < ~0.6 (round-level
+    CI with 6 rounds); the mechanism (counters), not the d estimate, is the strong evidence.
+    Caveat: the attacker CAN tell "rejected" from "accepted" by time (−37%), but that bit is a
+    function of the public ct only.
+
+RESULT 4a — TOY ENUMERATION (toycln.c, exact CIRCL x-only formulas over F_p2, C=1 as in
+  DeriveSecretB; enumerates EVERY A ∈ F_p2 incl. singular ±2, every x of CLN-order 3^e3, every
+  ordered pair passing check 2, both x3 roots of RecoverCoordinateA; then the CIRCL ladder for
+  EVERY key with zero flags on all 6 register coords + all 19 xDbladd temporaries per step):
+  p=71 (2^3·3^2−1, e3=2, 3 key bits): 35 curves / 68,040 accepted inputs (= 36 order-9 x × 27
+    independent partners × 2 roots per curve, matches theory). All 35 supersingular; 0 ordinary,
+    0 singular accepted. ZERO zeros of any kind for any key. Positive control (200k random inputs,
+    all rejected, 99.9% at check 3): 0.89% have key-dependent zeros (registers 1154, temps 1773)
+    ⇒ the probe detects them.
+  p=107 (2^2·3^3−1, e3=3, 4 key bits, 16 keys; defense/toy/run107/out.txt, 31 s on 40 threads):
+    53 curves / 8,345,592 accepted inputs (= 324 order-27 x × 243 independent partners × 2 roots
+    × 53, exact). All supersingular; 0 ordinary, 0 singular. ZERO zeros of any kind, any key.
+    Control: 2M random → 1,999,988 rejected (chk1 765, chk2 912, chk3 1,998,311), 0.806% with
+    key-dependent zeros (regs 10,569, temps 16,116); 12 random inputs happened to be ACCEPTED,
+    and those 12 also have no zeros.
+  p=431 (2^4·3^3−1, e3=3, 16 keys; defense/toy/run431/out.txt, 23 min on 40 threads):
+    215 curves / 33,854,760 accepted inputs (= 157,464 × 215, exact). All supersingular; 0
+    ordinary, 0 singular. ZERO zeros of any kind, any key. Control: 2M random, all rejected
+    (chk1 40, chk2 42, chk3 1,999,918); 0.051% with key-dependent zeros (regs 683, temps 1029).
+  ⇒ RESULT 4a: across p = 71, 107, 431 (42.3M accepted inputs, ALL of them, every key), CLN-
+    accepted inputs NEVER produce a zero in any ladder register or xDbladd temporary, while the
+    same probe finds key-dependent zeros in rejected inputs. CLN also never accepted an ordinary
+    or singular curve at these sizes. Strong (exhaustive at toy scale, not a proof) evidence that
+    CLN is complete for the ZERO-VALUE channel. NOT covered: non-zero structured values (4b, the
+    F_p-subfield / low-HW trigger), the A side, and anything beyond exact zeros.
+    Caveats: toy e3 ≤ 3 (ladder 3–4 steps); larger e3 (p=647, e3=4) would need sampling.
+  Note: every xDbladd temporary is zero only for points of order 1, 2 or 4 (X±Z=0 ⇔ x=∓1 order 4;
+  4XZ=0 ⇔ T/O; etc.), none of which lie in E[3^e3] → explains why even temporaries never vanish.
+
+SKIP: Lean/Coq proof (months) and SMT (no fit for 751-bit fields + group structure).
+Toy-prime enumeration + written structural proof give most of the confidence.
+Terminology: say "wrongly rejects honest ct" / "wrongly accepts malicious ct", never
+bare "false positive/negative" (ambiguous).

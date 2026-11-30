@@ -1,0 +1,25 @@
+goos: linux
+goarch: amd64
+pkg: github.com/cloudflare/circl/dh/sidh
+cpu: Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz
+BenchmarkDecapsValidation/honest/none         	     100	  22869516 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22887558 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22599908 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22650434 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22613958 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22574860 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22696572 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22547570 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22606171 ns/op
+BenchmarkDecapsValidation/honest/none         	     100	  22647212 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25313369 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25328620 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25295077 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25181757 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25235989 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25290355 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25319397 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25332797 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25538511 ns/op
+BenchmarkDecapsValidation/honest/validate     	     100	  25377873 ns/op
+PASS

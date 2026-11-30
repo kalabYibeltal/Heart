@@ -4,6 +4,8 @@
 package p751
 
 import (
+	crand "crypto/rand"
+
 	. "github.com/cloudflare/circl/dh/sidh/internal/common"
 )
 
@@ -268,6 +270,16 @@ func DeriveSecretB(ss, prv []byte, pub3Pt *[3]Fp2) {
 	xP = ProjectivePoint{X: pub3Pt[0], Z: params.OneFp2}
 	xQ = ProjectivePoint{X: pub3Pt[1], Z: params.OneFp2}
 	xQmP = ProjectivePoint{X: pub3Pt[2], Z: params.OneFp2}
+
+	// Hertzbleed defense project: CIRCL 10923e8 public key validation (HB_VALIDATE=1).
+	if ValidateEnabled() {
+		if err := validateB(&cparam, &xP, &xQ, &xQmP, params.B.SecretBitLen); err != nil {
+			if _, errRead := crand.Read(ss); errRead != nil {
+				panic("core: failed to generate random ss when public key verification fails")
+			}
+			return
+		}
+	}
 	xR = ScalarMul3Pt(&cparam, &xP, &xQ, &xQmP, params.B.SecretBitLen, prv)
 
 	// Traverse isogeny tree

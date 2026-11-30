@@ -1,0 +1,10 @@
+config                f0/f1 ms    Δ ms [95% CI over rounds]       p   σ_w       d [95% boot]       K99 [range]   slow   σ_n
+none             594.5/585.0    -9.56 [-28.88, +9.77]         0.2596  29.7  0.32 [0.02,0.98]        208 [23,∞]             
+validate         375.6/372.5    -3.15 [-12.27, +5.96]         0.4144  16.5  0.19 [0.01,0.60]        592 [60,∞] -36.6%    ~0
+
+per-round Δ (ms):
+  none            -20.2   -6.7  +22.3  -32.4  -14.4   -5.9
+  validate         +6.8   -9.0  -17.2   +0.9   -2.9   +2.4
+
+Class 4 model check, using Δ_ref=-9.56 ms and σ_ref=29.7 ms: d_pred = |Δ_ref| / σ_w(config)
+  validate       d_meas=0.19  d_pred=0.58

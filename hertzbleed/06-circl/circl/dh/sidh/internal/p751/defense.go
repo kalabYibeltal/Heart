@@ -86,13 +86,18 @@ type DefenseConfig struct {
 	// Blind enables ladder blinding (Class 1): R = P' + [m']Q with
 	// P' = P + [r]Q, m' = m - r mod ord(Q), fresh random r per call.
 	Blind bool
+
+	// Validate enables CIRCL's deployed Hertzbleed fix (upstream 10923e8, Class 1):
+	// the CLN public-key/ciphertext validation at the start of DeriveSecretB.
+	// On reject, ss = fresh random bytes and the ladder/isogeny are skipped.
+	Validate bool
 }
 
 // String renders the config in the same KEY=VALUE form ConfigureFromEnv reads.
 func (c DefenseConfig) String() string {
-	return fmt.Sprintf("HB_STAGES=%d HB_WORKERS=%d HB_WORKER_CPUS=%s HB_PSTATE_RAND=%t HB_PSTATE_RATIOS=%s HB_PSTATE_BACKEND=%s HB_PSTATE_SCOPE=%s HB_NOISE_NS=%d HB_BLIND=%t",
+	return fmt.Sprintf("HB_STAGES=%d HB_WORKERS=%d HB_WORKER_CPUS=%s HB_PSTATE_RAND=%t HB_PSTATE_RATIOS=%s HB_PSTATE_BACKEND=%s HB_PSTATE_SCOPE=%s HB_NOISE_NS=%d HB_BLIND=%t HB_VALIDATE=%t",
 		c.Stages, c.Workers, joinInts(c.WorkerCPUs), c.PStateRand, joinU64(c.PStateRatios),
-		c.PStateBackend, c.PStateScope, c.NoiseMaxNs, c.Blind)
+		c.PStateBackend, c.PStateScope, c.NoiseMaxNs, c.Blind, c.Validate)
 }
 
 // DefenseStats are cumulative counters, useful for sanity-checking a run
@@ -103,6 +108,8 @@ type DefenseStats struct {
 	PStateWrites   uint64 // successful ratio writes
 	PStateErrors   uint64 // failed ratio writes
 	BlindFallbacks uint64 // Blind requested but nbits had no known order
+	ValidateOK     uint64 // DeriveSecretB inputs accepted by the CLN test
+	ValidateReject uint64 // DeriveSecretB inputs rejected by the CLN test
 }
 
 type defenseState struct {
@@ -120,6 +127,8 @@ var (
 	stPWrites  uint64
 	stPErrors  uint64
 	stBlindFB  uint64
+	stValOK    uint64
+	stValRej   uint64
 	firstPErr  sync.Once
 	reqCounter uint64
 )
@@ -139,6 +148,8 @@ func GetDefenseStats() DefenseStats {
 		PStateWrites:   atomic.LoadUint64(&stPWrites),
 		PStateErrors:   atomic.LoadUint64(&stPErrors),
 		BlindFallbacks: atomic.LoadUint64(&stBlindFB),
+		ValidateOK:     atomic.LoadUint64(&stValOK),
+		ValidateReject: atomic.LoadUint64(&stValRej),
 	}
 }
 
@@ -244,6 +255,7 @@ func ConfigureFromEnv() (DefenseConfig, error) {
 	c.NoiseMaxNs = int64(geti("HB_NOISE_NS"))
 	c.PStateRand = getb("HB_PSTATE_RAND")
 	c.Blind = getb("HB_BLIND")
+	c.Validate = getb("HB_VALIDATE")
 	c.PStateBackend = os.Getenv("HB_PSTATE_BACKEND")
 	c.PStateScope = os.Getenv("HB_PSTATE_SCOPE")
 	if v := os.Getenv("HB_WORKER_CPUS"); v != "" && err == nil {
@@ -833,4 +845,84 @@ func joinU64(xs []uint64) string {
 		s[i] = strconv.FormatUint(x, 10)
 	}
 	return strings.Join(s, ",")
+}
+
+// ---------------------------------------------------------------------------
+// Ciphertext validation (Class 1, CIRCL's deployed fix): the CLN test
+// ---------------------------------------------------------------------------
+
+// fp2IsZero reports whether x (Montgomery form) is 0. Variable time; only ever
+// applied to PUBLIC values (the input points and multiples of them).
+func fp2IsZero(x *Fp2) bool {
+	var y Fp2
+	FromMontgomery(&y, x)
+	for i := range y.A {
+		if y.A[i] != 0 || y.B[i] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidateEnabled reports whether HB_VALIDATE / Configure turned validation on.
+func ValidateEnabled() bool { return current().cfg.Validate }
+
+// PublicKeyValidation is a port of upstream CIRCL 10923e8's function of the
+// same name (Costello-Longa-Naehrig test, as suggested by De Feo et al., ePrint
+// 2022/054): accept (P, Q, P-Q) only if P-Q is not T=(0,0) or O, and P, Q both
+// have order exactly 3^e3 and are independent, i.e. they are a basis of
+// E_A[3^e3]. Same checks in the same order as upstream; isZero(FromMontgomery)
+// is replaced by fp2IsZero (our base predates upstream's isZero).
+func PublicKeyValidation(cparams *ProjectiveCurveParameters, P, Q, PmQ *ProjectivePoint, nbits uint) error {
+	if fp2IsZero(&PmQ.X) || fp2IsZero(&PmQ.Z) {
+		return errors.New("curve: PmQ is invalid")
+	}
+	cparam := CalcCurveParamsEquiv3(cparams)
+	e3 := e3ForBits(nbits)
+	tP, tQ := *P, *Q
+	Pow3k(&tP, &cparam, e3-1)
+	Pow3k(&tQ, &cparam, e3-1)
+	if fp2IsZero(&tP.Z) || fp2IsZero(&tQ.Z) {
+		return errors.New("curve: ciphertext/public key are not of full order 3^e3")
+	}
+	var a, b, d Fp2
+	mul(&a, &tP.X, &tQ.Z)
+	mul(&b, &tP.Z, &tQ.X)
+	sub(&d, &a, &b)
+	if fp2IsZero(&d) {
+		return errors.New("curve: ciphertext/public key are not linearly independent")
+	}
+	Pow3k(&tP, &cparam, 1)
+	Pow3k(&tQ, &cparam, 1)
+	if !fp2IsZero(&tP.Z) || !fp2IsZero(&tQ.Z) {
+		return errors.New("curve: ciphertext/public key are not of correct order 3^e3")
+	}
+	return nil
+}
+
+// e3ForBits = floor((nbits+1)/log2 3), the exponent upstream computes with
+// float math. Integer version: largest e with 3^e <= 2^(nbits+1). Equal to the
+// float formula for p434/p503/p751 (137/159/239); see TestE3MatchesFloat.
+func e3ForBits(nbits uint) uint32 {
+	lim := new(big.Int).Lsh(big.NewInt(1), nbits+1)
+	p, three := big.NewInt(1), big.NewInt(3)
+	var e uint32
+	for {
+		p.Mul(p, three)
+		if p.Cmp(lim) > 0 {
+			return e
+		}
+		e++
+	}
+}
+
+// validateB runs the check for DeriveSecretB and updates the counters.
+func validateB(cparams *ProjectiveCurveParameters, P, Q, PmQ *ProjectivePoint, nbits uint) error {
+	err := PublicKeyValidation(cparams, P, Q, PmQ, nbits)
+	if err != nil {
+		atomic.AddUint64(&stValRej, 1)
+	} else {
+		atomic.AddUint64(&stValOK, 1)
+	}
+	return err
 }

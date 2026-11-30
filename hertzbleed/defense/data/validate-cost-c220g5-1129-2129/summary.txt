@@ -1,0 +1,2 @@
+stock.txt  none  22.67±0.12 ms  validate  25.32±0.09 ms  Δ=2.65 ms  overhead +11.7% [95% CI +11.3,+12.1]  Welch p=8.2e-21
+hwp22.txt  none  30.16±0.00 ms  validate  33.73±0.01 ms  Δ=3.57 ms  overhead +11.8% [95% CI +11.8,+11.8]  Welch p=1.4e-43
