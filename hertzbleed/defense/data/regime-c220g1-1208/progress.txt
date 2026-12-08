@@ -1,0 +1,6 @@
+[01:43:23] round 1/6 done
+[02:27:57] round 2/6 done
+[03:12:35] round 3/6 done
+[03:57:11] round 4/6 done
+[04:41:45] round 5/6 done
+[05:26:20] round 6/6 done
