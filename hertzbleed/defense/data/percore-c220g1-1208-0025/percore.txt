@@ -1,0 +1,20 @@
+## cpu2(core) req=12  cpu4(core) req=24  same package, both busy
+CPU	Busy%	Bzy_MHz
+-	6.64	1766
+2	100.00	1200
+4	100.00	2400
+## cpu2(core) req=12  cpu4(core) req=32  same package, both busy
+CPU	Busy%	Bzy_MHz
+-	6.61	2115
+2	99.99	1200
+4	98.84	3156
+## cpu2(core) req=24  cpu4(core) req=12  same package, both busy
+CPU	Busy%	Bzy_MHz
+-	6.55	1774
+2	100.00	2400
+4	100.00	1200
+## cpu2(core) req=16  cpu4(core) req=28  same package, both busy
+CPU	Busy%	Bzy_MHz
+-	6.35	2355
+2	99.99	1600
+4	99.14	3163

@@ -1,0 +1,15 @@
+node0.kalab-330921.michigan-bigdata-pg0.wisc.cloudlab.us
+2026-12-08T00:26:03-06:00
+Linux node0.kalab-330921.michigan-bigdata-pg0.wisc.cloudlab.us 5.4.0-212-generic #232-Ubuntu SMP Sat Mar 15 15:34:35 UTC 2025 x86_64 x86_64 x86_64 GNU/Linux
+microcode	: 0x49
+cpu:        Intel(R) Xeon(R) CPU E5-2630 v3 @ 2.40GHz
+driver:    intel_pstate
+pstate:    active  no_turbo=0
+governor:  powersave
+min/max:   1200000 / 3200000 kHz
+RAPL package-0 c0:   long_term limit=85000000 max=85000000 window=999424us
+RAPL package-0 c1:   short_term limit=102000000 max=170000000 window=7808us
+RAPL package-1 c0:   long_term limit=85000000 max=85000000 window=999424us
+RAPL package-1 c1:   short_term limit=102000000 max=170000000 window=7808us
+PLATFORM_INFO(0xCE)=0xa0080c33f3811800  PERF_CTL(0x199) cpu0=0xc00  PKG_POWER_LIMIT(0x610)=0x78330001582a8
+P0WS=85 80 75 70 65 60 55 50 45 40 35 30 25 P1W=same ITERS=30

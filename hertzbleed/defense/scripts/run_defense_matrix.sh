@@ -12,6 +12,12 @@
 #   DEFENSES="prand_8_30 prand_22_30" ...   # random P-state over ratios A..B
 #   DEFENSES="noise_1000 noise_20000" ...   # Class 4 noise U[0, N µs] per ladder
 #   POWERLOG=1 ...                          # turbostat Busy%/MHz/PkgWatt per defense -> <d>_power.txt
+#   ROUNDROBIN=1 ...                        # outer loop = rounds, inner = configs (spreads drift
+#                                           # evenly over configs; use for every final run)
+#   DEFENSES="pin_17 turbo_off pin_min" ... # pin_R = prand_R_R; turbo_off / pin_min set the
+#                                           # system knob (hbctl.sh) around each run
+# On non-HWP nodes (msr backend, e.g. c220g1) prand_/pin_ runs switch intel_pstate to passive +
+# userspace and preset PERF_CTL on all CPUs; every other config runs in active/powersave.
 #
 # Pre-req (see CLAUDE.md "Experiment protocol"): idle node, hbctl.sh quiet,
 # RAPL set so the CPU throttles, warm-up. pstate_* defenses additionally need
@@ -50,35 +56,103 @@ DEFENSES=${DEFENSES:-"none chunk14 pipeline14 pipeline27 noise50us noise1ms blin
 
 [[ -x $BIN ]] || { echo "build sike_local first (see CLAUDE.md)"; exit 1; }
 mkdir -p "$OUT"
-{ echo "host=$(hostname) date=$(date -Is) key=$KEY bit=$BIT threads=$THREADS iters=$ITERS rounds=$ROUNDS pstate_backend=$PSTATE_BACKEND"
-  "$HERE/hbctl.sh" status 2>/dev/null || true; } > "$OUT/meta.txt"
+{ echo "host=$(hostname) date=$(date -Is) key=$KEY bit=$BIT threads=$THREADS iters=$ITERS rounds=$ROUNDS pstate_backend=$PSTATE_BACKEND roundrobin=${ROUNDROBIN:-0}"
+  echo "defenses=$DEFENSES"
+  "$HERE/hbctl.sh" status 2>/dev/null || true
+  echo "--- uname"; uname -a
+  echo "--- microcode"; grep -m1 microcode /proc/cpuinfo
+  echo "--- lscpu"; lscpu; } > "$OUT/meta.txt"
 
+# ---- per-config environment + system knobs ----
 for d in $DEFENSES; do
   # prand_A_B = random P-state per chunk (14 chunks, no worker pool), ratios A..B
   if [[ $d =~ ^prand_([0-9]+)_([0-9]+)$ ]]; then
     ENVS[$d]="HB_STAGES=14 HB_PSTATE_RAND=1 HB_PSTATE_BACKEND=$PSTATE_BACKEND HB_PSTATE_RATIOS=$(seq -s, ${BASH_REMATCH[1]} ${BASH_REMATCH[2]})"
   fi
+  # pin_R = fixed ratio R, same code path / write rate as prand (= prand_R_R)
+  if [[ $d =~ ^pin_([0-9]+)$ ]]; then
+    ENVS[$d]="HB_STAGES=14 HB_PSTATE_RAND=1 HB_PSTATE_BACKEND=$PSTATE_BACKEND HB_PSTATE_RATIOS=${BASH_REMATCH[1]}"
+  fi
   # noise_U = busy-spin U[0, U µs] after every top-level ladder (Class 4)
   if [[ $d =~ ^noise_([0-9]+)$ ]]; then
     ENVS[$d]="HB_NOISE_NS=$(( BASH_REMATCH[1] * 1000 ))"
   fi
-  [[ -v ENVS[$d] ]] || { echo "unknown defense $d"; exit 1; }
-  tspid=
-  if [[ -n ${POWERLOG:-} && -z ${DRY:-} ]]; then
-    sudo turbostat -q -s Package,Busy%,Bzy_MHz,PkgWatt -i 5 > "$OUT/${d}_power.txt" 2>&1 & tspid=$!
+  # system-knob defenses (Class 2 adopt): the knob is set by prep_cfg, no env
+  [[ $d == turbo_off || $d == pin_min ]] && ENVS[$d]=""
+  # pipeline14xW = 14-chunk pipeline over W workers (CPUs 0..W-1)
+  if [[ $d =~ ^pipeline14x([0-9]+)$ ]]; then
+    ENVS[$d]="HB_STAGES=14 HB_WORKERS=${BASH_REMATCH[1]} HB_WORKER_CPUS=0-$(( BASH_REMATCH[1] - 1 ))"
   fi
-  for r in $(seq 1 "$ROUNDS"); do
-    for flip in 0 1; do
-      cmd="env ${ENVS[$d]} $BIN $flip $KEY $BIT $THREADS $ITERS"
-      [[ $d == pstate_* || $d == prand_* ]] && cmd="sudo $cmd"
-      echo "[$d r$r f$flip] $cmd"
-      [[ -n ${DRY:-} ]] && continue
-      $cmd | tee -a "$OUT/${d}_f${flip}.log" | grep '^ALL_DURATION' >> "$OUT/${d}_f${flip}.txt"
-    done
+  [[ -v ENVS[$d] ]] || { echo "unknown defense $d"; exit 1; }
+done
+
+is_pstate() { [[ $1 == pstate_* || $1 == prand_* || $1 =~ ^pin_[0-9]+$ ]]; }
+lo_ratio() {  # lowest ratio a P-state config will request
+  if [[ $1 =~ ^prand_([0-9]+)_ || $1 =~ ^pin_([0-9]+)$ ]]; then echo "${BASH_REMATCH[1]}"
+  else echo $(( (0x$(sudo rdmsr -p0 0xce) >> 40) & 0xff )); fi
+}
+set_mode() {  # non-HWP only: intel_pstate active|passive
+  [[ $PSTATE_BACKEND == msr && -f /sys/devices/system/cpu/intel_pstate/status ]] || return 0
+  [[ $(cat /sys/devices/system/cpu/intel_pstate/status) == "$1" ]] || "$HERE/hbctl.sh" pstate-$1 >/dev/null
+}
+prep_cfg() {
+  [[ -n ${DRY:-} ]] && return 0
+  if is_pstate "$1"; then
+    set_mode passive
+    # preset every CPU (incl. idle SMT siblings) so no stale higher request lifts a core
+    [[ $PSTATE_BACKEND == msr ]] && "$HERE/hbctl.sh" perfctl "$(lo_ratio "$1")" >/dev/null
+  else
+    set_mode active
+  fi
+  case $1 in
+    turbo_off) "$HERE/hbctl.sh" turbo off >/dev/null ;;
+    pin_min)   "$HERE/hbctl.sh" pin-min >/dev/null ;;
+  esac
+}
+post_cfg() {
+  [[ -n ${DRY:-} ]] && return 0
+  case $1 in
+    turbo_off) "$HERE/hbctl.sh" turbo on >/dev/null ;;
+    pin_min)   "$HERE/hbctl.sh" unpin >/dev/null ;;
+  esac
+  is_pstate "$1" && [[ $PSTATE_BACKEND == hwp ]] && "$HERE/hbctl.sh" hwp-reset >/dev/null
+  return 0
+}
+trap 'post_cfg turbo_off; post_cfg pin_min; set_mode active' EXIT
+
+run_pair() {  # run_pair <defense> <round>: flip0 then flip1
+  local d=$1 r=$2 tspid= cmd
+  prep_cfg "$d"
+  if [[ -n ${POWERLOG:-} && -z ${DRY:-} ]]; then
+    echo "# round $r $(date -Is)" >> "$OUT/${d}_power.txt"
+    sudo turbostat -q -s Package,Busy%,Bzy_MHz,PkgWatt -i ${POWER_INT:-5} >> "$OUT/${d}_power.txt" 2>&1 & tspid=$!
+  fi
+  for flip in 0 1; do
+    cmd="env ${ENVS[$d]} $BIN $flip $KEY $BIT $THREADS $ITERS"
+    is_pstate "$d" && cmd="sudo $cmd"
+    echo "[$(date +%H:%M:%S) $d r$r f$flip] $cmd"
+    [[ -n ${DRY:-} ]] && continue
+    $cmd | tee -a "$OUT/${d}_f${flip}.log" | grep '^ALL_DURATION' >> "$OUT/${d}_f${flip}.txt"
   done
   [[ -n $tspid ]] && { sudo pkill -f "turbostat -q -s Package" || true; wait $tspid 2>/dev/null || true; }
-  [[ ($d == pstate_* || $d == prand_*) && $PSTATE_BACKEND == hwp && -z ${DRY:-} ]] && "$HERE/hbctl.sh" hwp-reset >/dev/null
-  [[ -n ${DRY:-} ]] || $PY "$AVG" "$OUT/${d}_f0.txt" "$OUT/${d}_f1.txt" --label "$d" \
-      --csv "$OUT/${d}_avg.csv" | tee "$OUT/${d}_avg.txt"
-done
+  post_cfg "$d"
+}
+summarize() {
+  [[ -n ${DRY:-} ]] || $PY "$AVG" "$OUT/${1}_f0.txt" "$OUT/${1}_f1.txt" --label "$1" \
+      --csv "$OUT/${1}_avg.csv" | tee "$OUT/${1}_avg.txt"
+}
+
+if [[ -n ${ROUNDROBIN:-} ]]; then
+  for r in $(seq 1 "$ROUNDS"); do
+    for d in $DEFENSES; do run_pair "$d" "$r"; done
+    echo "[$(date +%H:%M:%S)] round $r/$ROUNDS done" | tee -a "$OUT/progress.txt"
+  done
+  for d in $DEFENSES; do summarize "$d"; done
+else
+  for d in $DEFENSES; do
+    for r in $(seq 1 "$ROUNDS"); do run_pair "$d" "$r"; done
+    summarize "$d"
+  done
+fi
+[[ -n ${DRY:-} ]] || $PY "$ROOT/defense/analysis/round_stats.py" "$OUT" --iters "$ITERS" > "$OUT/round_stats.txt" 2>&1 || true
 echo "results in $OUT"
