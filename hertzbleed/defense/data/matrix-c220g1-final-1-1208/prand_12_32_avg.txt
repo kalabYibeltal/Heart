@@ -1,0 +1,7 @@
+# prand_12_32 N0=999 N1=999 mean0=0.926616 mean1=0.915584 delta=-0.01103 (-1.191%) pooled_sd=0.01443 cohen_d=0.7647
+K=     1  acc_boot=0.7243  acc_gauss=0.6489  t_welch=0.54
+K=    10  acc_boot=0.8885  acc_gauss=0.8867  t_welch=1.71
+K=   100  acc_boot=1.0000  acc_gauss=0.9999  t_welch=5.41
+K=  1000  acc_boot=nan  acc_gauss=1.0000  t_welch=17.10
+K= 10000  acc_boot=nan  acc_gauss=1.0000  t_welch=54.07
+K99 = 38  -> time-to-key ~ 38 x 378 bits = 14364 measurements (x samples/measurement)

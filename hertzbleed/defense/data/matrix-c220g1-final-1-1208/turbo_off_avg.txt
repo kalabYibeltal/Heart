@@ -1,0 +1,7 @@
+# turbo_off N0=999 N1=999 mean0=0.919472 mean1=0.907992 delta=-0.01148 (-1.249%) pooled_sd=0.0192 cohen_d=0.5979
+K=     1  acc_boot=0.7352  acc_gauss=0.6175  t_welch=0.42
+K=    10  acc_boot=0.8508  acc_gauss=0.8277  t_welch=1.34
+K=   100  acc_boot=0.9988  acc_gauss=0.9986  t_welch=4.23
+K=  1000  acc_boot=nan  acc_gauss=1.0000  t_welch=13.37
+K= 10000  acc_boot=nan  acc_gauss=1.0000  t_welch=42.28
+K99 = 61  -> time-to-key ~ 61 x 378 bits = 23058 measurements (x samples/measurement)

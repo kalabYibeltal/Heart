@@ -1,0 +1,7 @@
+# none N0=999 N1=999 mean0=0.953951 mean1=0.939907 delta=-0.01404 (-1.472%) pooled_sd=0.02115 cohen_d=0.6642
+K=     1  acc_boot=0.7977  acc_gauss=0.6301  t_welch=0.47
+K=    10  acc_boot=0.9210  acc_gauss=0.8532  t_welch=1.49
+K=   100  acc_boot=0.9990  acc_gauss=0.9996  t_welch=4.70
+K=  1000  acc_boot=nan  acc_gauss=1.0000  t_welch=14.85
+K= 10000  acc_boot=nan  acc_gauss=1.0000  t_welch=46.96
+K99 = 50  -> time-to-key ~ 50 x 378 bits = 18900 measurements (x samples/measurement)
