@@ -1,0 +1,7 @@
+# pipeline14x8 N0=999 N1=999 mean0=0.992318 mean1=0.977625 delta=-0.01469 (-1.481%) pooled_sd=0.0186 cohen_d=0.7902
+K=     1  acc_boot=0.8033  acc_gauss=0.6536  t_welch=0.56
+K=    10  acc_boot=0.9427  acc_gauss=0.8942  t_welch=1.77
+K=   100  acc_boot=1.0000  acc_gauss=1.0000  t_welch=5.59
+K=  1000  acc_boot=nan  acc_gauss=1.0000  t_welch=17.67
+K= 10000  acc_boot=nan  acc_gauss=1.0000  t_welch=55.87
+K99 = 35  -> time-to-key ~ 35 x 378 bits = 13230 measurements (x samples/measurement)

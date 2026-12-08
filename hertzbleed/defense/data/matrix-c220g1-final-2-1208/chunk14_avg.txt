@@ -1,0 +1,7 @@
+# chunk14 N0=999 N1=999 mean0=0.952504 mean1=0.939667 delta=-0.01284 (-1.348%) pooled_sd=0.016 cohen_d=0.8023
+K=     1  acc_boot=0.7975  acc_gauss=0.6559  t_welch=0.57
+K=    10  acc_boot=0.9535  acc_gauss=0.8977  t_welch=1.79
+K=   100  acc_boot=0.9995  acc_gauss=1.0000  t_welch=5.67
+K=  1000  acc_boot=nan  acc_gauss=1.0000  t_welch=17.94
+K= 10000  acc_boot=nan  acc_gauss=1.0000  t_welch=56.73
+K99 = 34  -> time-to-key ~ 34 x 378 bits = 12852 measurements (x samples/measurement)
