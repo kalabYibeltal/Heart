@@ -1,0 +1,2 @@
+TSC 2394.2 ticks/us
+steady period: ratio 12 = 4072 ticks, ratio 24 = 2048 ticks (ratio of periods 1.988, expected 2.000)

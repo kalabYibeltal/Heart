@@ -1,0 +1,2 @@
+TSC 2394.2 ticks/us
+steady period: ratio 16 = 3072 ticks, ratio 22 = 2232 ticks (ratio of periods 1.376, expected 1.375)
