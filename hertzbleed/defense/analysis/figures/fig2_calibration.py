@@ -29,7 +29,7 @@ def main():
     used(g1, g5)
     s1, s5 = sweep(g1), sweep(g5)
 
-    fig, ax = plt.subplots(figsize=(SINGLE, 2.35))
+    fig, ax = plt.subplots(figsize=(SINGLE, 2.6))
     # c220g1: same PL1 on both packages
     w = np.array(list(s1))
     for pk, c, mk in ((0, OKABE[0], 'o'), (1, OKABE[5], 's')):
@@ -51,15 +51,15 @@ def main():
     a, b = s5[45][0]['mhz'], p1.mean()
     ax.annotate('', xy=(46.2, a), xytext=(46.2, b),
                 arrowprops=dict(arrowstyle='<->', color=INK2, lw=0.7, shrinkA=0, shrinkB=0))
-    ax.text(47, (a + b) / 2, f'same SKU, same 45 W:\n{b - a:.0f} MHz apart', fontsize=6,
-            va='center', color=INK2)
+    ax.text(44.6, (a + b) / 2, f'c220g5, same SKU,\nsame 45 W:\n{b - a:.0f} MHz apart', fontsize=6,
+            va='center', ha='right', color=INK2)
     ax.axvspan(20, 50, color='#f2f2f2', zorder=0, lw=0)
     ax.text(21, 2700, 'c220g1 power-limited\n(PL1 < ~50 W)', fontsize=6, color=INK2, va='top')
     ax.set_xlim(20, 87)
     ax.set_ylim(650, 2900)
     ax.set_xlabel('package PL1 (W)')
-    ax.set_ylabel('busy frequency under attack load (MHz)')
-    ax.legend(loc='lower right', ncol=1, handlelength=1.6, borderaxespad=0.2)
+    ax.set_ylabel('busy MHz under attack load')
+    ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=2, handlelength=1.6, borderaxespad=0.1, columnspacing=1.0)
     save(fig, 'fig2_calibration')
 
 

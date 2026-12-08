@@ -652,3 +652,140 @@ SKIP: Lean/Coq proof (months) and SMT (no fit for 751-bit fields + group structu
 Toy-prime enumeration + written structural proof give most of the confidence.
 Terminology: say "wrongly rejects honest ct" / "wrongly accepts malicious ct", never
 bare "false positive/negative" (ambiguous).
+
+## FINAL RUNS + PAPER FIGURES (ISPASS) — plan as of 2026-12-08, node type c220g1
+Goal: one clean, reproducible dataset per figure. Main platform for new runs = c220g1
+(Haswell-EP 2× E5-2630 v3, verify with `lscpu`). c220g5 data already collected = second
+platform (reuse it; do not re-run unless a figure needs it).
+
+### Run hygiene (applies to EVERY run below)
+- Start every long run in tmux. Run NOTHING else on the node during a matrix (round 3 of the
+  validate run was contaminated by a parallel toycln job).
+- At the start of each data dir save: `hbctl.sh status`, `lscpu`, `uname -a`, microcode
+  (`grep microcode /proc/cpuinfo | head -1`), node id, RAPL limits per package, date.
+- Log power/frequency for every config (`POWERLOG=1`, turbostat; keep Busy%>50 rows).
+- ROUND-ROBIN ORDER: outer loop = rounds, inner loop = configs (each round runs every config
+  once, flip0 and flip1 alternating). This spreads thermal/session drift evenly over configs.
+  If run_defense_matrix.sh loops configs outermost, add a ROUNDROBIN=1 mode first.
+- Default size: 10 rounds × 100 iters × flip0/1 per config (6 rounds only bounded d < ~0.6).
+- Stats: always `round_stats.py` (CIs over ROUNDS). Report d with its 95% bootstrap CI.
+  Quote K99 only when the d CI excludes 0; otherwise report the lower bound from the CI's upper
+  end (K99 ≥ (4.65/d_hi)²). Never quote the script's extrapolated K99 for d≈0.
+- Commit each data dir right after its phase; the user pushes from their own terminal.
+
+### Phase 0 — node bring-up (~30 min)
+1. `setup-cloudlab.sh`, then `hbctl.sh pstate-check`. Expect no HWP → test the `msr` backend
+   (IA32_PERF_CTL 0x199). Record HONORED / OVERRIDDEN in "Node findings". If OVERRIDDEN, stop
+   Class 2 on this node (Classes 1/3/4 and the regime figures still run).
+2. Per-core P-state check (Haswell-EP has per-core P-states): pin core A to min and core B to
+   max with both busy, read APERF/MPERF on each. Different frequencies at once ⇒ per-core
+   domains exist on this server (contrast with the i5-8250U shared domain). Record result.
+3. `rapl_pkg_calib.sh` on both packages → busy MHz vs PL1. Pick per-package PL1 values that
+   put the attack load clearly power-limited but above min frequency.
+4. Quick baseline (`none`, 3 rounds) at that setting: need d ≥ ~0.4 before continuing.
+   If weak, adjust PL1 per package and repeat.
+
+### Phase 1 — operating regime (Fig 1, Fig 2)
+- RAPL sweep, `none` only, 6 rounds per point, PL1 from stock down to where frequency hits
+  min (e.g. stock, 70, 60, 55, 50, 45, 40, 35 W; same value on both packages after
+  calibration offsets) → data/regime-c220g1-<date>/.
+- Calibration curves from Phase 0.3 for both packages → data/rapl-pkg-calib-c220g1-<date>/.
+
+### Phase 2 — microbenchmarks (Fig 3)
+- `pstate_latency` with PERF_CTL on c220g1 (same pairs as c220g5: 12↔22, 16↔22, 22→max,
+  max→min; use this CPU's ratios from MSR 0xCE) → data/pstate-latency-c220g1-<date>/.
+- DVFS reaction time τ (NOT WRITTEN YET; write `microbench/dvfs_tau.c`): under the chosen
+  power cap, switch all cores from a low-power loop (HW≈0 `or`) to a high-power loop
+  (HW≈64) and back, sample APERF/MPERF every 100 µs, measure time until frequency reaches
+  its new steady state. 50 transitions each direction. This replaces the unmeasured
+  "~1 ms" in physics finding 2 — do not quote 1 ms in the paper until this exists.
+
+### Phase 3 — main defense matrix (Fig 4–8), one session, round-robin
+Configs (set f_cap from Phase 0.3; R = this CPU's ratio steps):
+  none
+  pin R for R = f_cap−3 … f_cap+1        (finds the edge on this node)
+  prand min..max, prand min..f_cap        (shows randomization adds nothing)
+  turbo_off (`hbctl.sh turbo off`), pin_min
+  noise_1000, noise_10000, noise_30000, noise_100000
+  chunk14, pipeline14 × W (W = physical cores of one socket)
+  blind, validate
+Estimate ≈ 15–25 min per config per 10 rounds ⇒ split into 2–3 overnight runs, EACH with its
+own `none` included in the round-robin. Output data/matrix-c220g1-final-<part>-<date>/.
+Also: end-to-end single-thread cost of every defense on honest decapsulation (no RAPL cap,
+10 × 100 decaps per arm) → data/cost-c220g1-<date>/ (feeds the slowdown axis independent of
+the attack load).
+
+### FIGURES (scripts in defense/analysis/figures/figN_<name>.py → paper/figs/figN_<name>.pdf)
+Style for all: single column 3.5 in wide, 8 pt fonts, colorblind-safe palette, same color per
+defense class across every figure, error bars = 95% round-level CIs. Each script reads only
+committed data dirs and prints the dirs it used. Add a `make figs` target.
+Fig 1 Regime: d (with CI) and Δ% vs PL1 (Phase 1). Shows the leak window (leaks only when
+      power-limited with headroom above min frequency). c220g1 + c220g5 sweep overlaid.
+Fig 2 Calibration: busy MHz vs PL1 per package, for c220g1 and the 3rd c220g5 node.
+      Shows that "45 W" is not portable across nodes or sockets.
+Fig 3 Transition latency: CDF of P-state switch latency, c220g5 HWP vs c220g1 PERF_CTL,
+      with ladder-chunk duration and measured τ marked as vertical lines.
+Fig 4 Class 2 tradeoff (centerpiece): x = slowdown vs none, y = d (log K99 on a second axis),
+      points = pins (labelled by GHz), random ranges, turbo_off, pin_min; f_cap shown.
+      Shows the cliff and that the best pin sits just under f_cap.
+Fig 5 Class 4 noise: d and per-sample σ vs noise level, with the model d = Δ/√(σ0²+σn²)
+      as a line, and slowdown on a second axis.
+Fig 6 Averaging curves: attacker accuracy vs measurements K (log x) for none, noise_100000,
+      best pin, validate. Noise climbs back to 99%; pin and validate stay at chance.
+Fig 7 Summary (four axes): scatter of slowdown (x) vs residual d upper bound (y) for every
+      defense, colored by class; marker shape = developer effort (low/med/high); a small
+      table beside it for backward compatibility. Pareto front highlighted.
+Optional Fig 8 Class 3: d and slowdown for none, chunk14, pipeline14×W (negative result),
+      and the per-core P-state check from Phase 0.2.
+Tables (not plots): Table 1 platforms; Table 2 taxonomy with per-class verdict; Table 3
+toy enumeration counts (p = 71/107/431).
+
+### Order of work
+Phase 0 → Phase 1 → Phase 2 → Phase 3 part 1 (none, pins, prand, turbo_off, pin_min) →
+part 2 (noise, chunk, pipeline) → part 3 (blind, validate) → cost runs → figure scripts.
+Also re-run round_stats.py on the old c220g5 Class 2 matrices (cliffpin-1127, pinedge-1128)
+before any c220g5 number goes into a figure.
+### FINAL RUNS — STATUS + RESULTS LOG (c220g1 node0.kalab-330921, started 2026-12-08)
+RESUME: `tmux attach -t final` (log ~/final.log). `run_final.sh` chains regime → micro → p3a → p3b →
+p3c → cost and commits each data dir locally (user pushes). Re-run a subset with STEPS="p3b p3c cost".
+Figures: `make figs` (hertzbleed/Makefile) → paper/figs/figN_*.{pdf,png}; Fig 1 and Fig 7 are DOUBLE
+column (7.16 in); each figure uses its own validated palette/form (user asked for varied styles).
+Tooling added: ROUNDROBIN=1 in run_defense_matrix.sh (+ pin_R, turbo_off, pin_min, pipeline14xW;
+msr nodes: passive+PERF_CTL preset for pin/prand, active otherwise), final_matrix.sh, regime_sweep.sh,
+phase2_micro.sh, microbench/dvfs_tau.c, cost_eval.sh + BenchmarkDecapsEnv, analysis/turbostat_parse.py,
+analysis/dvfs_tau_stats.py, analysis/cost_stats.py; round_stats.py now also prints a per-round MEDIAN Δ.
+BUG FIXED: turbostat (kernel 5.4) prints one row PER CPU with -s Package,...; the old awk filters kept
+only each package's first CPU and could catch sike_local's single-threaded setup on cpu0. Use
+turbostat_parse.py (per-package busy-weighted MHz). Old c220g5 calib numbers re-checked: unchanged
+except one point (55 W pkg1).
+
+Phase 0 (DONE): pstate-check HONORED via IA32_PERF_CTL (no HWP), ratios 12 (min) / 24 (base) / 32 (turbo).
+  Per-core P-states EXIST (percore-c220g1-1208-0025): two busy cores on one package at 1200 and
+  3156 MHz simultaneously; requests above base give opportunistic max turbo.
+  Calibration (rapl-pkg-calib-c220g1-1208-0026, both pkgs same PL1): attack load NOT power-limited
+  ≥ 50 W (2.59 GHz, 51 W/pkg); 45 W 2.43/2.47, 40 W 2.20/2.25, 35 W 1.90/1.95, 30 W 1.63/1.66,
+  25 W 1.26/1.37 GHz (~55 MHz/W). Packages match within ~50 MHz on this node.
+  Baseline 35 W/pkg (baseline-c220g1-1208-0041, 3 rounds): Δ −13.9 ms (−1.46%), d 0.86 [0.79,0.99],
+  K99≈29. f_cap ≈ 1.92–1.96 GHz (ratio 19) → chosen operating point PL1 = 35 W on both packages.
+Phase 1 (DONE, regime-c220g1-1208, 12 PL1 × 6 rounds, round-robin):
+  no leak at 85/52 W (d 0.04/0.01); appears at 49 W (d 0.20 [0.12,0.31]), 46 W 0.36, then 0.5–1.0 down
+  to 22 W. NO lower edge on c220g1: at 22 W pkg0 runs 917 MHz (< 1.2 GHz min ⇒ RAPL clock modulation)
+  and d = 1.17 (largest). Contrast c220g5 35 W (d≈0.08, 3×40 iters). Reproducible ZIGZAG in d vs PL1
+  (40 W 1.02, 37 W 0.50, 34 W 0.86, 31 W 0.47, 28 W 0.93; tight CIs, round-robin ⇒ not drift).
+  Cause unknown (P-state bin aliasing?); a 1 W-step sweep 28–40 W would test it.
+Phase 2 (DONE): PERF_CTL latency (pstate-latency-c220g1-1208, cpu4, 8 pairs × 50): ~uniform 20–540 µs,
+  median 230–340 µs — same shape as c220g5 HWP (PCU ~500 µs tick). Finding 3's "20–70 µs" does NOT hold
+  on either server. DVFS τ (dvfs-tau-c220g1-1208, same AVX2 instructions, zero vs random operands, 3 s
+  phases × 50 each way): data alone moves steady f by 250–285 MHz at 35/30 W (0 at stock, where power
+  moves 43→49 W instead). Response is a STAIRCASE of 100 MHz ratio steps at ~1–2, ~10, ~20–30, ~45 ms,
+  overshoot, settled by ~100 ms: τ10 1.6–11 ms, τ63 19–44 ms, τ90 31–78 ms (median 37 ms at 35 W).
+  ⇒ replace finding 2's "~1 ms" with "tens of ms" (strengthens it).
+Phase 3 part 1 (RUNNING; partial at 5/10 rounds): pins 16–19 closed (Δ and median-Δ CIs include 0),
+  pin 19 = +2.4% (1.90 GHz exactly, 32.7 W < 35 W cap); pin 20 leaks d≈0.6 (throttled to 1.98 GHz);
+  prand_12_32 leaks d≈0.7; turbo_off leaks d≈0.5 (still power-limited); prand_12_19 borderline.
+  Same cliff as c220g5 (second platform, older microarchitecture).
+c220g5 Class 2 re-analysis with round_stats (cliffpin-1127, pinedge-1128): pins 15/16/17 non-significant,
+  honest bounds d < 0.16 (pin 17, K99 ≥ 845), 0.22 (pin 16, ≥ 450), 0.16 (pin 15, ≥ 845); pin 12 ≥ 1100.
+Methodology note: per-sample ALL_DURATION is heavy-tailed (excess kurtosis 20–40 for none/prand) ⇒
+  SD-based d UNDER-states attacker power (within-round midpoint classifier: 79% at K=1 vs Φ(d/2)=65%).
+  K99 from d is conservative for the attacker; always also check the median Δ (round_stats prints it).

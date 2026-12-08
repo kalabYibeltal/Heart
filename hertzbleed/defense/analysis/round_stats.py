@@ -32,6 +32,8 @@ def load(path):
             m = DUR.search(line)
             if m:
                 v.append(float(m.group(1)) * SCALE[m.group(2)])
+            elif re.fullmatch(r'\s*[\d.]+\s*', line):  # bare ms values (rapl-sweep-c220g5-1124)
+                v.append(float(line))
     return np.array(v)
 
 
@@ -53,7 +55,13 @@ def analyse(d, cfg, iters, rng, nboot=5000):
     dlo, dhi = np.percentile(boots, [2.5, 97.5])
     se = deltas.std(ddof=1) / np.sqrt(n)
     tq = stats.t.ppf(0.975, n - 1)
+    # robust check (heavy-tailed samples): per-round MEDIAN difference, t-interval over rounds
+    mdel = np.median(r1, 1) - np.median(r0, 1)
+    mse = mdel.std(ddof=1) / np.sqrt(n)
     return dict(cfg=cfg, rounds=n, mean0=r0.mean(), mean1=r1.mean(), delta=deltas.mean(),
+                mdelta=mdel.mean(), mdelta_lo=mdel.mean() - tq * mse, mdelta_hi=mdel.mean() + tq * mse,
+                kurt=float(stats.kurtosis(np.r_[(r0 - r0.mean(1, keepdims=True)).ravel(),
+                                                (r1 - r1.mean(1, keepdims=True)).ravel()])),
                 delta_lo=deltas.mean() - tq * se, delta_hi=deltas.mean() + tq * se,
                 p=stats.ttest_1samp(deltas, 0).pvalue, sd_w=np.sqrt(var_w.mean()),
                 d=dd, d_lo=dlo, d_hi=dhi, deltas=deltas)
@@ -88,6 +96,9 @@ def main():
         print(f"{r['cfg']:14} {r['mean0']:7.1f}/{r['mean1']:<7.1f} "
               f"{r['delta']:+6.2f} [{r['delta_lo']:+6.2f},{r['delta_hi']:+6.2f}]{'':7} {r['p']:7.4f} "
               f"{r['sd_w']:5.1f} {r['d']:5.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] {kr:>17} {slow:>6} {sn:>5}")
+    print('\nrobust check (per-round median difference, 95% t-CI over rounds; excess kurtosis of residuals):')
+    for r in res:
+        print(f"  {r['cfg']:14} Δmed {r['mdelta']:+6.2f} [{r['mdelta_lo']:+6.2f},{r['mdelta_hi']:+6.2f}]  kurt {r['kurt']:5.1f}")
     print('\nper-round Δ (ms):')
     for r in res:
         print(f"  {r['cfg']:14} " + ' '.join(f'{x:+6.1f}' for x in r['deltas']))
