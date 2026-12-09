@@ -1,0 +1,22 @@
+config                f0/f1 ms    Δ ms [95% CI over rounds]       p   σ_w       d [95% boot]       K99 [range]   slow   σ_n
+none             498.8/488.7   -10.07 [-12.35, -7.79]         0.0000  12.5  0.81 [0.65,0.97]        33 [23,51]             
+blind            689.6/691.7    +2.04 [ -3.01, +7.08]         0.3849  14.6  0.14 [0.01,0.42]      1116 [122,∞] +39.9%   7.6
+projrand         501.4/491.8    -9.60 [-12.54, -6.67]         0.0000  13.2  0.73 [0.54,0.92]        41 [25,74]  +0.6%   4.2
+validate         316.7/316.4    -0.29 [ -1.59, +1.02]         0.6325  10.7  0.03 [0.00,0.13]    30448 [1207,∞] -35.9%    ~0
+
+robust check (per-round median difference, 95% t-CI over rounds; excess kurtosis of residuals):
+  none           Δmed -10.03 [-12.32, -7.74]  kurt  36.5
+  blind          Δmed  +2.29 [ -3.02, +7.61]  kurt  54.5
+  projrand       Δmed  -9.90 [-12.83, -6.96]  kurt  36.8
+  validate       Δmed  -0.42 [ -1.74, +0.90]  kurt  33.6
+
+per-round Δ (ms):
+  none            -12.6   -7.5   -5.7   -7.3  -11.0  -14.0  -12.8  -14.1   -7.0   -8.7
+  blind            +4.2   -1.9   +1.2  +12.4   -6.4   +7.4   +6.7   -0.8  -10.4   +7.9
+  projrand        -16.0   -5.9   -7.7  -14.0   -3.8  -12.2   -7.2   -5.5  -11.7  -12.0
+  validate         -2.6   +0.8   -1.8   +1.4   +0.2   +0.1   -0.7   +2.4   +0.8   -3.5
+
+Class 4 model check, using Δ_ref=-10.07 ms and σ_ref=12.5 ms: d_pred = |Δ_ref| / σ_w(config)
+  blind          d_meas=0.14  d_pred=0.69
+  projrand       d_meas=0.73  d_pred=0.76
+  validate       d_meas=0.03  d_pred=0.94
