@@ -780,7 +780,7 @@ Phase 2 (DONE): PERF_CTL latency (pstate-latency-c220g1-1208, cpu4, 8 pairs × 5
   moves 43→49 W instead). Response is a STAIRCASE of 100 MHz ratio steps at ~1–2, ~10, ~20–30, ~45 ms,
   overshoot, settled by ~100 ms: τ10 1.6–11 ms, τ63 19–44 ms, τ90 31–78 ms (median 37 ms at 35 W).
   ⇒ replace finding 2's "~1 ms" with "tens of ms" (strengthens it).
-Phase 3 part 1 (RUNNING; partial at 5/10 rounds): pins 16–19 closed (Δ and median-Δ CIs include 0),
+Phase 3 part 1 (superseded partial note, see FINAL below; at 5/10 rounds): pins 16–19 closed (Δ and median-Δ CIs include 0),
   pin 19 = +2.4% (1.90 GHz exactly, 32.7 W < 35 W cap); pin 20 leaks d≈0.6 (throttled to 1.98 GHz);
   prand_12_32 leaks d≈0.7; turbo_off leaks d≈0.5 (still power-limited); prand_12_19 borderline.
   Same cliff as c220g5 (second platform, older microarchitecture).
@@ -789,3 +789,24 @@ c220g5 Class 2 re-analysis with round_stats (cliffpin-1127, pinedge-1128): pins 
 Methodology note: per-sample ALL_DURATION is heavy-tailed (excess kurtosis 20–40 for none/prand) ⇒
   SD-based d UNDER-states attacker power (within-round midpoint classifier: 79% at K=1 vs Φ(d/2)=65%).
   K99 from d is conservative for the attacker; always also check the median Δ (round_stats prints it).
+
+#### FINAL (2026-12-08 20:05, ALL_FINAL_DONE; every dir committed locally, user pushes)
+All numbers: round_stats over 10 rounds × 100 iters × flip0/1, PL1 35 W/pkg, each part vs its own `none`.
+"slow" = attack-load batch vs none; "cost" = honest single-thread Decapsulate at stock RAPL (cost-c220g1-1208).
+K99 bounds quoted from the figure scripts (bootstrap seed differs slightly from round_stats.txt, e.g. 3623 vs 3795).
+  part 1 (none d=0.70 [0.61,0.84], K99 45):
+    pin 1.6/1.7/1.8/1.9  slow +21.9/+14.9/+8.5/+2.5%  d 0.11/0.06/0.16/0.01  all n.s.  K99 ≥ 457/1724/153/3623
+    pin 2.0              slow −2.1%  d 0.58 [0.41,0.75]  LEAKS (throttled)
+    prand 12–32 −2.7% d 0.76 LEAKS; prand 12–19 +17.7% d 0.06 [0,0.14] n.s. (median Δ +1.6 [+0.9,+2.4] ms,
+      opposite sign — mention as caveat); turbo_off −3.5% d 0.59 LEAKS; pin_min +61% d 0.22 [0,0.55] n.s. (noisy)
+  part 2 (none d=0.85): chunk14 +0.2% d 0.79, pipeline14x8 +4.3% d 0.76 (both leak; Class 3 negative);
+    noise 1/10/30 ms +1/+9/+21% d 0.76/0.75/0.53 (leak); noise 100 ms +48% d 0.10 [0.01,0.20] n.s.,
+    Δ unchanged (−11.7 vs −13.3 ms), σ_w 16→122 ms ⇒ hidden not removed, K99 ≥ 551 (model d=Δ/σ_w holds).
+  part 3 (none d=0.85): blind +39% d 0.10 [0.01,0.20] n.s. (K99 ≥ 568); validate −36% d 0.04 [0,0.10]
+    n.s. (K99 ≥ 2167; mechanism = B ladder never runs).
+  cost (single request, stock turbo): validate +10.5%, blind +35.9%, chunk14 −1.4% (n.s.), pipeline14x8 +78%,
+    noise 1/10/30/100 ms +1/+30/+99/+331%, pins 1.6–2.0 +96..+56% (pin 1.9 +64%), prand_12_32 +61%,
+    prand_12_19 +106%, turbo_off +30%, pin_min +160%. ⇒ PAPER POINT: Class 2 pins are cheap only when the node
+    is already power-capped (+2.5% under load) but expensive for a lone request that would otherwise turbo
+    (+64%). Ladder bench: ref 2.94 ms, chunk14 2.93, pipeline14x4 8.9, blind 8.99 ms (≈ chunk 352 µs at 1.9 GHz).
+  Figures: `make figs` → paper/figs/fig1..fig8 (.pdf/.png), all rendered from these dirs and checked visually.

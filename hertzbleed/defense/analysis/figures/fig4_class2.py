@@ -119,7 +119,7 @@ def main():
     h = [plt.Line2D([], [], marker='o', color=C2, mfc=C2, ls='', ms=4.5, label='pinned ≤ f_cap (label: GHz)'),
          plt.Line2D([], [], marker='o', color=C2, mfc='white', ls='', ms=4.5, label='pinned > f_cap'),
          plt.Line2D([], [], marker='s', color=C2, mfc='white', ls='', ms=4, label='random range')]
-    axs[0].legend(handles=h, loc='center right', fontsize=6, handletextpad=0.3)
+    axs[0].legend(handles=h, loc='upper right', fontsize=6, handletextpad=0.3)
     for tag, pts in (('c220g1', p1), ('c220g5', p5)):
         for c, k, a, r, s in pts:
             print(f"{tag} {c:14} d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] Δ={r['delta']:+.2f} "

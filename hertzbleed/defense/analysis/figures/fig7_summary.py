@@ -105,16 +105,21 @@ def main():
     ax.step(list(fx) + [max(p[0] for p in pts) + 10], list(fy) + [fy[-1]], where='post', color=INK2, lw=0.8,
             ls=(0, (3, 2)), zorder=2)
     xmax = max(p[0] for p in pts)
-    cluster = sorted([p for p in pts if p[1] > 0.45 and p[0] < 0.15 * xmax + 3], key=lambda p: -p[1])
+    # leaking cluster (incl. noise 30 ms): stacked labels in a column right of it, with leader lines
+    cluster = sorted([p for p in pts if p[1] > 0.45 and p[0] < 0.4 * xmax], key=lambda p: -p[1])
+    xcol = max(p[0] for p in cluster) + 0.08 * xmax
     for i, (s, y, lab, cl, r) in enumerate(cluster):
-        ax.annotate(lab, (s, y), xytext=(0.12 * xmax + 6, 1.75 * 0.84 ** i), fontsize=5.8, color=INK2, va='center',
+        ax.annotate(lab, (s, y), xytext=(xcol, 1.8 * 0.86 ** i), fontsize=5.8, color=INK2, va='center',
                     arrowprops=dict(arrowstyle='-', color='#b8b8b8', lw=0.5, shrinkA=1, shrinkB=2, relpos=(0, 0.5)))
+    left = {'pin 1.6 GHz', 'blinding'}  # label centred above (neighbours sit left/right)
     for s, y, lab, cl, r in pts:
         if any(lab == c[2] for c in cluster):
             continue
         on = (s, y) in fr
-        ax.annotate(lab, (s, y), xytext=(4, 2 if on else -2), textcoords='offset points', fontsize=5.8,
-                    color=INK if on else INK2, fontweight='bold' if on else 'normal', va='bottom' if on else 'top')
+        lf = lab in left
+        ax.annotate(lab, (s, y), xytext=(0 if lf else 4, 4 if lf else (2 if on else -2)), textcoords='offset points',
+                    fontsize=5.8, ha='center' if lf else 'left', color=INK if on else INK2,
+                    fontweight='bold' if on else 'normal', va='bottom' if (on or lf) else 'top')
     ax.set_yscale('log')
     ax.set_ylim(0.03, 2.2)
     ax.set_yticks([0.05, 0.1, 0.2, 0.5, 1])
@@ -141,7 +146,7 @@ def main():
     xcol = [0.0, 0.33, 0.73, 0.88]
     order = sorted(rows, key=lambda t: (list(CLASS).index(meta(t[0])[0]), t[2]))
     n = len(order)
-    dy = min(0.062, 0.92 / (n + 1))
+    dy = min(0.062, 0.86 / (n + 2))
     for x, h in zip(xcol, hdr):
         tx.text(x + (0.035 if x == 0 else 0), 0.97, h, fontsize=6, fontweight='bold', va='top', transform=tx.transAxes)
     tx.plot([0, 1], [0.97 - dy * 0.95] * 2, color=INK2, lw=0.5, transform=tx.transAxes)
@@ -158,9 +163,10 @@ def main():
         for j, (x, v) in enumerate(zip(xcol, vals)):
             tx.text(x + (0.035 if j == 0 else 0), y, v, fontsize=5.6, va='top', transform=tx.transAxes,
                     color=INK if (j != 2 or leaks(r) or c == 'none') else '#1a7f37')
-    tx.text(0, 0.97 - dy * (n + 1.4), 'marker = class color / effort shape.  ≥: leak not significant, bound from d CI.\n'
-            '¹ one honest Decapsulate, stock RAPL, vs no defense (10 rounds × 100).', fontsize=5.2, color=INK2, va='top',
-            transform=tx.transAxes, wrap=True)
+    tx.text(0, 0.97 - dy * (n + 1.3), '≥ (green): not significant; bound (4.65/d_hi)² from 95% CI of d.\n'
+            '¹ honest Decapsulate, 1 thread, stock RAPL, vs none (10×100).\n'
+            '   Pins lose turbo here (3.2 GHz → pin); capped attack load: (a).',
+            fontsize=5.2, color=INK2, va='top', transform=tx.transAxes, linespacing=1.35)
     for c, r, s, d in rows:
         print(f"{c:14} slow={s:+6.1f}% d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] leaks={leaks(r)} K99 {fmt_k99(r)} "
               f"cost={cost.get(c, float('nan')):+.1f}%  ({os.path.basename(d)})")

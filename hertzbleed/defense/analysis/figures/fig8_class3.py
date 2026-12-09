@@ -47,7 +47,8 @@ def main():
         ax.text(r['d_hi'] + 0.03, yi, 'leaks' if leaks(r) else 'n.s.', fontsize=6, va='center',
                 color=INK2)
         bx.barh(yi, s, height=0.5, color=col if c != 'none' else '#cccccc')
-        bx.text(max(s, 0) + 2, yi, f'{s:+.0f}%', va='center', fontsize=6, color=INK)
+        if c != 'none':
+            bx.text(max(s, 0) + 1, yi, f'{s:+.1f}%', va='center', fontsize=6, color=INK)
         print(f"{c:14} d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] Δ={r['delta']:+.2f} "
               f"[{r['delta_lo']:+.2f},{r['delta_hi']:+.2f}] slow={s:+.1f}% leaks={leaks(r)}")
     ax.set_yticks(y)
@@ -60,8 +61,8 @@ def main():
     bx.grid(axis='y', visible=False)
     bx.tick_params(axis='y', length=0)
     if pc:
-        ax.text(0.98, 0.04, f'per-core P-states exist:\n2 busy cores, 1 package → {pc[0]} / {pc[1]} MHz',
-                transform=ax.transAxes, fontsize=5.6, ha='right', va='bottom', color=INK2,
+        ax.text(0.03, 0.335, f'per-core P-states exist:\n2 busy cores, 1 pkg →\n{pc[0]} / {pc[1]} MHz',
+                transform=ax.transAxes, fontsize=5.2, ha='left', va='center', color=INK2,
                 bbox=dict(boxstyle='round,pad=0.3', fc='#f6f6f6', ec='none'))
     save(fig, 'fig8_class3')
 

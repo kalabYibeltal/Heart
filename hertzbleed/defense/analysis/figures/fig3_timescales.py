@@ -73,7 +73,7 @@ def main():
     ax = axs[0]
     for v, c, lab in ((lat(l5), VIBRANT[1], 'c220g5 HWP_REQUEST'), (lat(l1), VIBRANT[0], 'c220g1 PERF_CTL')):
         ax.step(v, np.arange(1, len(v) + 1) / len(v), where='post', color=c, lw=1.4,
-                label=f'{lab} (n={len(v)}, median {np.median(v):.0f} µs)')
+                label=f'{lab}\n(n={len(v)}, median {np.median(v):.0f} µs)')
     marks = [(tau90_us, f'DVFS τ90\n{tau90:.0f} ms', VIBRANT[3])]
     if ch:
         marks.insert(0, (ch, f'ladder chunk\n≈{ch:.0f} µs', VIBRANT[2]))
@@ -86,7 +86,7 @@ def main():
     ax.set_xlabel('time (µs)')
     ax.set_ylabel('CDF of switch latency')
     ax.set_title('(a) software P-state switch latency', loc='left')
-    ax.legend(loc='upper left', fontsize=6, handlelength=1.4)
+    ax.legend(loc='upper left', bbox_to_anchor=(0.42, 1.0), fontsize=6, handlelength=1.4, labelspacing=0.6)
 
     ax = axs[1]
     for pl, ls in (('35', '-'), ('30', (0, (3, 1.5)))):
