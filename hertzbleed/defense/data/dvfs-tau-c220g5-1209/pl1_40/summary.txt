@@ -1,0 +1,5 @@
+tsc_mhz=2200.0 cpus=40 recorders=2,12 phase_ms=3000 trans=50 bin_us=100 samples=3030314,3030321
+cpu2 steady busy MHz: LO data 1648  HI data 1356  (Δ -292 MHz)
+cpu12 steady busy MHz: LO data 1856  HI data 1569  (Δ -287 MHz)
+pkg0 steady W: LO 40.0  HI 40.0
+pkg1 steady W: LO 40.0  HI 40.0
