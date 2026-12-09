@@ -11,7 +11,8 @@ import numpy as np
 from common import (DOUBLE, INK2, OKABE, k99, latest, os, plt, save, stats, style,
                     turbostat_parse, used, DATA)
 
-STOCK_X = 56  # where the stock (85 W) point is drawn, beyond an axis break
+STOCK_X = 61  # where the stock (85 W) point is drawn, beyond an axis break
+X60 = 56.8      # c220g5's 60 W point, also beyond the break (c220g1 has none)
 
 
 def pts(d, iters):
@@ -29,7 +30,7 @@ def pts(d, iters):
 
 
 def xpos(w):
-    return STOCK_X if w >= 80 else w
+    return STOCK_X if w >= 80 else (X60 if w == 60 else w)
 
 
 def axis_break(ax):
@@ -39,9 +40,9 @@ def axis_break(ax):
 
 
 def xaxis(ax):
-    ticks = [22, 28, 34, 40, 46, 52, STOCK_X]
+    ticks = [22, 28, 34, 40, 46, 52, X60, STOCK_X]
     ax.set_xticks(ticks)
-    ax.set_xticklabels([str(t) for t in ticks[:-1]] + ['85\nstock'])
+    ax.set_xticklabels([str(t) for t in ticks[:-2]] + ['60', '85\nstock'])
     ax.set_xlim(20, STOCK_X + 1.5)
     ax.set_xlabel('package PL1 (W)')
     axis_break(ax)
@@ -73,7 +74,7 @@ def main():
     ax.annotate('clock modulation\nbelow min P-state', xy=(22, f0[i22]), xytext=(25.5, 900),
                 fontsize=6, color=INK2, arrowprops=dict(arrowstyle='-', color=INK2, lw=0.5))
     ax.axvspan(48, 50.5, color='#eeeeee', lw=0, zorder=0)
-    ax.text(47.6, 2120, 'cap starts\nto bind', fontsize=6, color=INK2, ha='right', va='top')
+    ax.text(47.6, 2010, 'cap starts\nto bind', fontsize=6, color=INK2, ha='right', va='top')
     ax.set_ylim(800, 2750)
     ax.set_ylabel('busy frequency (MHz)')
     ax.set_title('(a) attack-load frequency', loc='left')
@@ -93,7 +94,7 @@ def main():
     ax.axhline(0, color=INK2, lw=0.6)
     ax.set_ylabel('timing gap flip1 − flip0 (%)')
     ax.set_title('(b) leak Δ, 95% CI over rounds', loc='left')
-    ax.legend(loc='lower right')
+    ax.legend(loc='lower left')
     xaxis(ax)
 
     # (c) d as lollipops with bootstrap CI + K99 guides
@@ -110,8 +111,13 @@ def main():
     for kk in (25, 100, 1000):
         dd = 4.65 / np.sqrt(kk)
         ax.axhline(dd, color=INK2, lw=0.5, zorder=0)
-        ax.text(57.4, dd + 0.015, f'K99 = {kk}', fontsize=6, color=INK2, va='bottom', ha='right')
+
     ax.set_ylim(0, 1.45)
+    sec = ax.secondary_yaxis('right', functions=(lambda d: d, lambda d: d))  # same quantity, K99 = (4.65/d)²
+    sec.set_yticks([4.65 / np.sqrt(k) for k in (25, 100, 1000)])
+    sec.set_yticklabels(['25', '100', '1000'])
+    sec.set_ylabel('K99 (measurements / bit)', color=INK2)
+    sec.spines['right'].set_visible(True)
     ax.set_ylabel("Cohen's d per measurement")
     ax.set_title("(c) Cohen's d, 95% bootstrap CI", loc='left')
     xaxis(ax)
