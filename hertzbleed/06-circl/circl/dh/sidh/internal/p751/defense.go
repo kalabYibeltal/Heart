@@ -15,6 +15,9 @@
 //	         Expected to be defeated by averaging.
 //	Class 1  scalar/point blinding: P' = P + [r]Q, m' = m - r mod ord(Q)
 //	         (Blind). Positive candidate, ~3x ladder cost.
+//	Class 1  randomized projective coordinates: (X:Z) -> (λX:λZ) for P, Q,
+//	         P-Q with fresh random nonzero λ in F_p² (ProjRand). Expected to
+//	         FAIL: a zero coordinate stays zero (λ·0 = 0; Goubin 2003).
 //
 // Configuration is process-global. Call Configure / ConfigureFromEnv once at
 // startup (before any decapsulation). With the zero config every call goes
@@ -87,6 +90,12 @@ type DefenseConfig struct {
 	// P' = P + [r]Q, m' = m - r mod ord(Q), fresh random r per call.
 	Blind bool
 
+	// ProjRand randomizes the projective representatives of the ladder inputs
+	// (Class 1, Coron-style): X and Z of each of P, Q, P-Q are multiplied by an
+	// independent fresh random nonzero λ ∈ F_p² (crypto/rand) before the ladder.
+	// The x-only ladder is homogeneous in each input, so x(R) is unchanged.
+	ProjRand bool
+
 	// Validate enables CIRCL's deployed Hertzbleed fix (upstream 10923e8, Class 1):
 	// the CLN public-key/ciphertext validation at the start of DeriveSecretB.
 	// On reject, ss = fresh random bytes and the ladder/isogeny are skipped.
@@ -95,9 +104,9 @@ type DefenseConfig struct {
 
 // String renders the config in the same KEY=VALUE form ConfigureFromEnv reads.
 func (c DefenseConfig) String() string {
-	return fmt.Sprintf("HB_STAGES=%d HB_WORKERS=%d HB_WORKER_CPUS=%s HB_PSTATE_RAND=%t HB_PSTATE_RATIOS=%s HB_PSTATE_BACKEND=%s HB_PSTATE_SCOPE=%s HB_NOISE_NS=%d HB_BLIND=%t HB_VALIDATE=%t",
+	return fmt.Sprintf("HB_STAGES=%d HB_WORKERS=%d HB_WORKER_CPUS=%s HB_PSTATE_RAND=%t HB_PSTATE_RATIOS=%s HB_PSTATE_BACKEND=%s HB_PSTATE_SCOPE=%s HB_NOISE_NS=%d HB_BLIND=%t HB_PROJRAND=%t HB_VALIDATE=%t",
 		c.Stages, c.Workers, joinInts(c.WorkerCPUs), c.PStateRand, joinU64(c.PStateRatios),
-		c.PStateBackend, c.PStateScope, c.NoiseMaxNs, c.Blind, c.Validate)
+		c.PStateBackend, c.PStateScope, c.NoiseMaxNs, c.Blind, c.ProjRand, c.Validate)
 }
 
 // DefenseStats are cumulative counters, useful for sanity-checking a run
@@ -255,6 +264,7 @@ func ConfigureFromEnv() (DefenseConfig, error) {
 	c.NoiseMaxNs = int64(geti("HB_NOISE_NS"))
 	c.PStateRand = getb("HB_PSTATE_RAND")
 	c.Blind = getb("HB_BLIND")
+	c.ProjRand = getb("HB_PROJRAND")
 	c.Validate = getb("HB_VALIDATE")
 	c.PStateBackend = os.Getenv("HB_PSTATE_BACKEND")
 	c.PStateScope = os.Getenv("HB_PSTATE_SCOPE")
@@ -288,6 +298,13 @@ func ScalarMul3Pt(cparams *ProjectiveCurveParameters, P, Q, PmQ *ProjectivePoint
 	st := current()
 	atomic.AddUint64(&stLadders, 1)
 	var R ProjectivePoint
+	if st.cfg.ProjRand {
+		var rP, rQ, rPmQ ProjectivePoint
+		randomizeProjective(&rP, P)
+		randomizeProjective(&rQ, Q)
+		randomizeProjective(&rPmQ, PmQ)
+		P, Q, PmQ = &rP, &rQ, &rPmQ
+	}
 	if st.cfg.Blind {
 		R = scalarMul3PtBlinded(st, cparams, P, Q, PmQ, nbits, scalar)
 	} else {
@@ -756,6 +773,53 @@ func scalarMul3PtBlinded(st *defenseState, cparams *ProjectiveCurveParameters, P
 	Pp := ladderDispatch(st, cparams, P, Q, PmQ, obits, intToLE(r, nbytes))
 	PpmQ := ladderDispatch(st, cparams, P, Q, PmQ, obits, intToLE(rm1, nbytes))
 	return ladderDispatch(st, cparams, &Pp, Q, &PpmQ, obits, intToLE(mp, nbytes))
+}
+
+// ---------------------------------------------------------------------------
+// Randomized projective coordinates (Class 1): (X:Z) -> (λX:λZ)
+// ---------------------------------------------------------------------------
+
+var p751Int = func() *big.Int {
+	x := new(big.Int)
+	for i := FpWords - 1; i >= 0; i-- {
+		x.Lsh(x, 64)
+		x.Or(x, new(big.Int).SetUint64(P751[i]))
+	}
+	return x
+}()
+
+// randomFp returns a uniform element of [0, p) in Montgomery form (crypto/rand).
+func randomFp() Fp {
+	v, err := crand.Int(crand.Reader, p751Int)
+	if err != nil {
+		panic("defense: crypto/rand failed: " + err.Error())
+	}
+	var x Fp
+	for i, w := range v.Bits() { // big.Word is 64-bit on amd64/arm64
+		x[i] = uint64(w)
+	}
+	return x
+}
+
+// randomFp2 returns a uniform nonzero element of F_p² in Montgomery form.
+func randomFp2() Fp2 {
+	for {
+		var raw, out Fp2
+		raw.A, raw.B = randomFp(), randomFp()
+		ToMontgomery(&out, &raw)
+		if !fp2IsZero(&out) {
+			return out
+		}
+	}
+}
+
+// randomizeProjective sets dst = (λ·X : λ·Z) for a fresh random nonzero λ.
+// Note: if X (or Z) is 0 it stays 0 — the reason this is expected NOT to stop
+// the zero-value Hertzbleed attack.
+func randomizeProjective(dst, src *ProjectivePoint) {
+	l := randomFp2()
+	mul(&dst.X, &src.X, &l)
+	mul(&dst.Z, &src.Z, &l)
 }
 
 func leToInt(le []byte) *big.Int {

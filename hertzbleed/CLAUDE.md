@@ -836,3 +836,16 @@ round-robin, round_stats). phase2_micro.sh is now HWP-aware (presets via `hbctl.
   Figures updated: Fig 1 (full c220g5 curve), Fig 2 (both c220g5 pkgs + previous node dashed), Fig 3 (new latency
   dir), Fig 4(b) (final-1, off-scale points drawn at the right edge), Fig 5 (final-2, c220g5 slowdown in (c)).
   Old c220g5 dirs (rapl-sweep-1124, pstate-latency-1124, cliffpin/pinedge, noise-1129) are no longer read by figures.
+
+
+## Class 1 additions (2026-12-09)
+- Blinding (HB_BLIND=1): already implemented; ADD to the Phase 3 matrix leak run (expect d≈0:
+  random r makes m' = m − r unknown to the attacker, so planted zeros land off-target).
+  Report as prototype: big.Int scalar math is not constant-time.
+- NEW: randomized projective coordinates (HB_PROJRAND=1): before the ladder, multiply X and Z
+  of P, Q, P−Q by a fresh random nonzero λ ∈ F_p² (crypto/rand). ~10 lines in defense.go +
+  correctness test (same shared secret). EXPECT FAIL: zero-value points are invariant
+  (λ·0 = 0; Goubin 2003, "refined power analysis"). Add to the Phase 3 matrix.
+- NEW: masked F_p² multiplication microbenchmark (2-share additive masking, fresh randomness
+  per multiplication). Benchmark vs plain mul; estimate the masked ladder+isogeny cost from
+  operation counts. Do NOT mask the full ladder (out of scope); report as an estimate.

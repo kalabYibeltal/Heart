@@ -50,6 +50,7 @@ declare -A ENVS=(
   [noise50us]="HB_NOISE_NS=50000"
   [noise1ms]="HB_NOISE_NS=1000000"
   [blind]="HB_BLIND=1"
+  [projrand]="HB_PROJRAND=1"   # randomized projective coordinates (Class 1, expected to FAIL)
   [validate]="HB_VALIDATE=1"   # CIRCL 10923e8 CLN validation in DeriveSecretB (Class 1)
 )
 DEFENSES=${DEFENSES:-"none chunk14 pipeline14 pipeline27 noise50us noise1ms blind"}

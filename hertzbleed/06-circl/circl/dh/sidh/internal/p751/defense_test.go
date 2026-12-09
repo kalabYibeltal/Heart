@@ -133,6 +133,51 @@ func TestBlindedLadderMatchesOriginal(t *testing.T) {
 	}
 }
 
+// Randomized projective coordinates: same x(R) projectively, different representative.
+func TestProjRandLadderMatchesOriginal(t *testing.T) {
+	defer func() { _ = Configure(DefenseConfig{}) }()
+	type side struct {
+		name   string
+		inputs func() (ProjectiveCurveParameters, ProjectivePoint, ProjectivePoint, ProjectivePoint)
+		nbits  uint
+	}
+	for _, sd := range []side{{"B", bobInputs, params.B.SecretBitLen}, {"A", aliceInputs, params.A.SecretBitLen}} {
+		for _, c := range []DefenseConfig{{ProjRand: true}, {ProjRand: true, Blind: true}, {ProjRand: true, Stages: 14, Workers: 2}} {
+			mustConfigure(t, c)
+			curve, P, Q, PmQ := sd.inputs()
+			for i := 0; i < 6; i++ {
+				s := randScalar(t, sd.nbits)
+				want := scalarMul3PtRef(&curve, &P, &Q, &PmQ, sd.nbits, s)
+				got := ScalarMul3Pt(&curve, &P, &Q, &PmQ, sd.nbits, s)
+				if !vartimeEqProjFp2(&want, &got) {
+					t.Fatalf("side %s config %v: projrand ladder differs", sd.name, c)
+				}
+				if exactEq(&want, &got) {
+					t.Fatalf("side %s config %v: representative not randomized", sd.name, c)
+				}
+			}
+		}
+	}
+}
+
+// The reason ProjRand is expected to fail against Hertzbleed: λ·0 = 0, so a
+// planted zero coordinate survives randomization while nonzero ones change.
+func TestProjRandKeepsZeroCoordinate(t *testing.T) {
+	_, P, _, _ := bobInputs()
+	var zero Fp2
+	in := ProjectivePoint{X: zero, Z: P.Z}
+	for i := 0; i < 16; i++ {
+		var out ProjectivePoint
+		randomizeProjective(&out, &in)
+		if !fp2IsZero(&out.X) {
+			t.Fatal("zero X coordinate did not stay zero")
+		}
+		if out.Z == in.Z || fp2IsZero(&out.Z) {
+			t.Fatal("nonzero Z not randomized (or became zero)")
+		}
+	}
+}
+
 func TestNoiseKeepsResult(t *testing.T) {
 	curve, P, Q, PmQ := bobInputs()
 	mustConfigure(t, DefenseConfig{NoiseMaxNs: 20000})
@@ -165,6 +210,8 @@ func TestSharedSecretUnderDefenses(t *testing.T) {
 		{NoiseMaxNs: 1000},
 		{Blind: true},
 		{Blind: true, Stages: 27, Workers: 3, NoiseMaxNs: 1000},
+		{ProjRand: true},
+		{ProjRand: true, Blind: true},
 	} {
 		mustConfigure(t, c)
 		ss := make([]byte, params.SharedSecretSize)
@@ -194,6 +241,7 @@ func BenchmarkLadderDefenses(b *testing.B) {
 		{"chunk14", DefenseConfig{Stages: 14}},
 		{"pipeline14x4", DefenseConfig{Stages: 14, Workers: 4}},
 		{"blind", DefenseConfig{Blind: true}},
+		{"projrand", DefenseConfig{ProjRand: true}},
 	} {
 		b.Run(bc.name, func(b *testing.B) {
 			if err := Configure(bc.cfg); err != nil {

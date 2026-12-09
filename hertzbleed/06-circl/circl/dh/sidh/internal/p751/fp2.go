@@ -4,6 +4,8 @@
 package p751
 
 import (
+	"sync/atomic"
+
 	"github.com/cloudflare/circl/dh/sidh/internal/common"
 )
 
@@ -65,6 +67,9 @@ func sub(dest, lhs, rhs *common.Fp2) {
 }
 
 func mul(dest, lhs, rhs *common.Fp2) {
+	if countOps { // Hertzbleed project: op counting, -tags hbcount only (opcount.go)
+		atomic.AddUint64(&opMul, 1)
+	}
 	var bMinA, cMinD common.Fp
 	var ac, bd common.FpX2
 	var adPlusBc common.FpX2
@@ -97,6 +102,9 @@ func mul(dest, lhs, rhs *common.Fp2) {
 //
 // Returns dest to allow chaining operations.
 func inv(dest, x *common.Fp2) {
+	if countOps {
+		atomic.AddUint64(&opInv, 1)
+	}
 	var e1, e2 common.FpX2
 	var f1, f2 common.Fp
 
@@ -130,6 +138,9 @@ func inv(dest, x *common.Fp2) {
 }
 
 func sqr(dest, x *common.Fp2) {
+	if countOps {
+		atomic.AddUint64(&opSqr, 1)
+	}
 	var a2, aPlusB, aMinusB common.Fp
 	var a2MinB2, ab2 common.FpX2
 

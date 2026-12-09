@@ -24,6 +24,7 @@ env_of() {
     none|turbo_off|pin_min) echo "" ;;
     chunk14) echo "HB_STAGES=14" ;;
     blind) echo "HB_BLIND=1" ;;
+    projrand) echo "HB_PROJRAND=1" ;;
     validate) echo "HB_VALIDATE=1" ;;
     noise_*) echo "HB_NOISE_NS=$(( ${a#noise_} * 1000 ))" ;;
     pipeline14x*) local w=${a#pipeline14x}; echo "HB_STAGES=14 HB_WORKERS=$w HB_WORKER_CPUS=0-$((w-1))" ;;
