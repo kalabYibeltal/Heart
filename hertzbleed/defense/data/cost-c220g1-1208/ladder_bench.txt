@@ -1,0 +1,26 @@
+goos: linux
+goarch: amd64
+pkg: github.com/cloudflare/circl/dh/sidh/internal/p751
+cpu: Intel(R) Xeon(R) CPU E5-2630 v3 @ 2.40GHz
+BenchmarkLadderDefenses/ref-32         	     348	   3063827 ns/op
+BenchmarkLadderDefenses/ref-32         	     369	   2955449 ns/op
+BenchmarkLadderDefenses/ref-32         	     408	   2928210 ns/op
+BenchmarkLadderDefenses/ref-32         	     370	   2862924 ns/op
+BenchmarkLadderDefenses/ref-32         	     374	   2873879 ns/op
+BenchmarkLadderDefenses/chunk14-32     	     373	   2973464 ns/op
+BenchmarkLadderDefenses/chunk14-32     	     360	   2969508 ns/op
+BenchmarkLadderDefenses/chunk14-32     	     364	   2943656 ns/op
+BenchmarkLadderDefenses/chunk14-32     	     373	   2883143 ns/op
+BenchmarkLadderDefenses/chunk14-32     	     370	   2882744 ns/op
+BenchmarkLadderDefenses/pipeline14x4-32         	     128	   9029656 ns/op
+BenchmarkLadderDefenses/pipeline14x4-32         	     132	   9064970 ns/op
+BenchmarkLadderDefenses/pipeline14x4-32         	     132	   8889892 ns/op
+BenchmarkLadderDefenses/pipeline14x4-32         	     129	   8891336 ns/op
+BenchmarkLadderDefenses/pipeline14x4-32         	     132	   8752640 ns/op
+BenchmarkLadderDefenses/blind-32                	     109	   9221826 ns/op
+BenchmarkLadderDefenses/blind-32                	     138	   8898418 ns/op
+BenchmarkLadderDefenses/blind-32                	     138	   8902630 ns/op
+BenchmarkLadderDefenses/blind-32                	     138	   8998797 ns/op
+BenchmarkLadderDefenses/blind-32                	     132	   8935589 ns/op
+PASS
+ok  	github.com/cloudflare/circl/dh/sidh/internal/p751	34.184s
