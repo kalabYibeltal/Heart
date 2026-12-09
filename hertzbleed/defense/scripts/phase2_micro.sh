@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# phase2_micro.sh — Phase 2 microbenchmarks on a non-HWP node (c220g1):
+# phase2_micro.sh — Phase 2 microbenchmarks (c220g1 PERF_CTL; c220g5 HWP_REQUEST, auto-detected):
 #  1. P-state transition latency (pstate_latency, IA32_PERF_CTL, passive+userspace, every other
 #     CPU preset to the min ratio so an idle SMT sibling cannot lift the core)
 #     → $LAT/lat_<A>_<B>.csv
@@ -16,18 +16,21 @@ TAU_PL1S=${TAU_PL1S:-"35 30"}; TAU_TRANS=${TAU_TRANS:-50}; TAU_PHASE_MS=${TAU_PH
 (cd "$MB" && make -s)
 "$HB/hbctl.sh" quiet >/dev/null
 meta() { { hostname; date -Is; uname -a; grep -m1 microcode /proc/cpuinfo; "$HB/hbctl.sh" status; lscpu; } > "$1/meta.txt" 2>&1; }
-trap '"$HB/hbctl.sh" rapl-restore >/dev/null; "$HB/hbctl.sh" pstate-active >/dev/null' EXIT
+trap '"$HB/hbctl.sh" rapl-restore >/dev/null; if [[ ${HWP:-0} == 1 ]]; then "$HB/hbctl.sh" hwp-reset >/dev/null; else "$HB/hbctl.sh" pstate-active >/dev/null; fi' EXIT
 
 mkdir -p "$LAT"; meta "$LAT"
 lo=$(( (0x$(sudo rdmsr -p0 0xce) >> 40) & 0xff ))
-"$HB/hbctl.sh" pstate-passive >/dev/null
+# HWP nodes (IA32_PM_ENABLE=1, c220g5): PERF_CTL is ignored and passive mode is refused, so the
+# preset goes through IA32_HWP_REQUEST (min=max=lo on every CPU); pstate_latency auto-detects HWP.
+HWP=0; (( 0x$(sudo rdmsr -p0 0x770 2>/dev/null || echo 0) & 1 )) && HWP=1
+[[ $HWP == 1 ]] || "$HB/hbctl.sh" pstate-passive >/dev/null
 for p in $PAIRS; do
   a=${p%:*}; b=${p#*:}
-  "$HB/hbctl.sh" perfctl "$lo" >/dev/null
+  if [[ $HWP == 1 ]]; then "$HB/hbctl.sh" hwp "$lo" >/dev/null; else "$HB/hbctl.sh" perfctl "$lo" >/dev/null; fi
   echo "[$(date +%H:%M:%S)] latency $a -> $b on cpu$CPU"
   sudo "$MB/pstate_latency" "$CPU" "$a" "$b" "$TRIALS" > "$LAT/lat_${a}_${b}.csv" 2> "$LAT/lat_${a}_${b}.err"
 done
-"$HB/hbctl.sh" pstate-active >/dev/null
+if [[ $HWP == 1 ]]; then "$HB/hbctl.sh" hwp-reset >/dev/null; else "$HB/hbctl.sh" pstate-active >/dev/null; fi
 
 mkdir -p "$TAU"; meta "$TAU"
 for w in $TAU_PL1S; do
