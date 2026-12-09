@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fig 3 — timescales. (a) CDF of software P-state switch latency: c220g5 HWP_REQUEST vs
-c220g1 IA32_PERF_CTL (all pairs pooled), with the 14-way ladder-chunk duration and the measured
+c220g1 IA32_PERF_CTL (8 pairs × 50 trials each, all pairs pooled; pstate-latency-c220g{1,5}-*), with the 14-way ladder-chunk duration and the measured
 DVFS reaction τ90 marked. (b) DVFS step response to a DATA-only power step (dvfs_tau: same
 instructions, zero vs random operands) at 35 W and 30 W PL1, normalized 0 → 1, log time.
 Message: P-state writes take ~0.03–0.5 ms, DVFS integrates power over tens of ms, a ladder chunk
@@ -58,7 +58,7 @@ def step(d):
 
 def main():
     style()
-    l1, l5 = latest('pstate-latency-c220g1-*'), os.path.join(DATA, 'pstate-latency-c220g5-1124')
+    l1, l5 = latest('pstate-latency-c220g1-*'), latest('pstate-latency-c220g5-*')
     tau = latest('dvfs-tau-c220g1-*')
     used(l1, l5, tau)
     ch, chd = chunk_us()

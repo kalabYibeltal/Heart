@@ -2,8 +2,8 @@
 """Fig 5 — Class 4 noise injection (busy-spin U[0, N µs] after every ladder), small multiples
 sharing a log noise axis: (a) per-sample spread σ_w, (b) Cohen's d with the model
 d = |Δ0| / sqrt(σ0² + σn²) (σn = k·N fitted to the excess variance), (c) slowdown.
-c220g1: matrix-c220g1-final-2-* (35 W/pkg, 10 rounds). c220g5 (52/45 W, 6 rounds) as hollow
-markers: matrix-c220g5-noise-1129-1725. Override the c220g1 dir with FIG5_DIR=... for testing.
+c220g1: matrix-c220g1-final-2-* (35 W/pkg, 10 rounds). c220g5 (45 W/pkg, 10 rounds) as hollow
+markers: matrix-c220g5-final-2-*. Override the c220g1 dir with FIG5_DIR=... for testing.
 Single-hue sequential ramp (noise magnitude is ordered); one hue for every panel."""
 import os
 import re
@@ -29,7 +29,7 @@ def series(d):
 def main():
     style()
     g1 = os.environ.get('FIG5_DIR') or latest('matrix-c220g1-final-2-*')
-    g5 = os.path.join(DATA, 'matrix-c220g5-noise-1129-1725')
+    g5 = latest('matrix-c220g5-final-2-*')
     used(g1, g5)
     s1, ref1 = series(g1)
     s5, ref5 = series(g5)
@@ -75,7 +75,7 @@ def main():
             label=f'model d = |Δ₀| / √(σ₀² + σₙ²), σₙ = {k * 1000:.2f}·N')
     ax.axhline(ref1['d'], color=INK2, lw=0.5)
     ax.set_ylabel("Cohen's d")
-    ax.set_ylim(0, max(1.3, max(r['d_hi'] for _, r, _ in s1) + 0.1))
+    ax.set_ylim(-0.05, max(1.3, max(r['d_hi'] for _, r, _ in s1 + s5) + 0.1))
     ax.set_title("(b) Cohen's d, 95% bootstrap CI over rounds", loc='left')
     ax.legend(loc='lower left', fontsize=6, handlelength=2)
 
@@ -84,9 +84,13 @@ def main():
     for (n, r, sl), x, c in zip(s1, xs(s1), cols):
         ax.vlines(x, 0, sl, color=c, lw=5)
         if n:
-            ax.text(x, sl + 3, f'+{sl:.0f}%', ha='center', va='bottom', fontsize=6, color=INK)
+            ax.text(x / 1.08, sl + 3, f'+{sl:.0f}%', ha='right', va='bottom', fontsize=6, color=INK)
+    for (n, r, sl), x in zip(s5, xs(s5)):
+        if n:
+            ax.scatter(x * 1.12, sl, facecolor='white', edgecolor=INK2, marker='D', s=16, lw=0.8, zorder=3)
+            ax.text(x * 1.22, sl, f'+{sl:.0f}%', ha='left', va='center', fontsize=6, color=INK2)
     ax.set_ylabel('slowdown (%)')
-    ax.set_ylim(0, max(sl for _, _, sl in s1) * 1.35 + 5)
+    ax.set_ylim(0, max(sl for _, _, sl in s1 + s5) * 1.25 + 5)
     ax.set_xscale('log')
     ticks = [X0] + [n for n, _, _ in s1[1:]]
     ax.set_xticks(ticks)
@@ -98,6 +102,8 @@ def main():
     for n, r, sl in s1:
         print(f"noise {n:>6}: sd_w={r['sd_w']:.1f} d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] "
               f"Δ={r['delta']:+.2f} [{r['delta_lo']:+.2f},{r['delta_hi']:+.2f}] slow={sl:+.1f}%")
+    for n, r, sl in s5:
+        print(f"c220g5 noise {n:>6}: sd_w={r['sd_w']:.1f} d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] slow={sl:+.1f}%")
     print(f'model k={k:.5f} ms per µs of N')
     save(fig, 'fig5_noise')
 

@@ -2,8 +2,9 @@
 """Fig 4 — Class 2 (frequency) trade-off, centerpiece. x = slowdown vs the same session's `none`
 under the attack load, y = Cohen's d (95 % bootstrap CI over rounds; K99 scale on the right).
 Pins are connected in ratio order and labelled in GHz; random ranges, turbo off, pin-to-min are
-separate markers. (a) c220g1 final matrix part 1 (35 W/pkg, 10 rounds). (b) c220g5 (45 W/pkg,
-6 rounds; cliffpin-1127 + pinedge-1128, each config vs its own session's `none`).
+separate markers. (a) c220g1 final matrix part 1 (35 W/pkg, 10 rounds). (b) c220g5 final matrix
+part 1 (45 W/pkg, 10 rounds, same design: pins f_cap−3 … f_cap+1, two random ranges, turbo off,
+pin min; matrix-c220g5-final-1-*).
 Shows the cliff at f_cap and that the best pin sits just under it."""
 import re
 
@@ -44,51 +45,75 @@ def collect(dirs):
 
 
 def eb(ax, x, r, **kw):
-    ax.errorbar(x, r['d'], yerr=[[r['d'] - r['d_lo']], [r['d_hi'] - r['d']]], capsize=1.8, lw=0.8, **kw)
+    ax.errorbar(x, r['d'], yerr=[[max(r['d'] - r['d_lo'], 0)], [max(r['d_hi'] - r['d'], 0)]], capsize=1.8, lw=0.8, **kw)
 
 
-def panel(ax, dirs, title, fcap_ratio, xmax):
+def panel(ax, dirs, title, fcap_ratio, xmax, ytop=1.32):
+    """Points slower than the x range are drawn at its right edge (label carries the real slowdown)."""
     pts, refs = collect(dirs)
-    labels = []  # (x, y_anchor, text)
+    xedge = xmax - 3
+    labels = []  # (x drawn, y, text, r)
     for ref in refs:
-        eb(ax, 0, ref, fmt='o', color=INK, ms=4.5, mec='white', mew=0.5, zorder=4)
-    labels.append((0, refs[0]['d'], 'no defense' + (' (2 sessions)' if len(refs) > 1 else '')))
+        if ref['d'] > ytop - 0.05:  # off-scale baseline: marker at the top edge, value in the label
+            ax.annotate('', xy=(0, ytop - 0.01), xytext=(0, ytop - 0.13),
+                        arrowprops=dict(arrowstyle='-|>', color=INK, lw=1.0, mutation_scale=7))
+            ax.plot(0, ytop - 0.13, 'o', color=INK, ms=4.5, mec='white', mew=0.5, zorder=4)
+            ax.text(1.5, ytop - 0.06, f"no defense: d = {ref['d']:.2f} [{ref['d_lo']:.2f}, {ref['d_hi']:.2f}]",
+                    fontsize=6, color=INK, va='center')
+        else:
+            eb(ax, 0, ref, fmt='o', color=INK, ms=4.5, mec='white', mew=0.5, zorder=4)
+            labels.append((0, refs[0]['d'], 'no defense' + (' (2 sessions)' if len(refs) > 1 else ''), refs[0]))
     pins = sorted([p for p in pts if p[1] == 'pin'], key=lambda p: p[2])
-    ax.plot([p[4] for p in pins], [p[3]['d'] for p in pins], color=C2, lw=1.0, alpha=0.6, zorder=2)
+    ax.plot([min(p[4], xedge) for p in pins], [p[3]['d'] for p in pins], color=C2, lw=1.0, alpha=0.6, zorder=2)
     for c, k, a, r, s in pins:
         safe = a <= fcap_ratio
-        eb(ax, s, r, fmt='o', color=C2, mfc=C2 if safe else 'white', mew=1.0, ms=4.5, zorder=3)
-        labels.append((s, r['d'], f'pin {a / 10:.1f} GHz'))
-    for c, k, a, r, s in pts:
+        eb(ax, min(s, xedge), r, fmt='o', color=C2, mfc=C2 if safe else 'white', mew=1.0, ms=4.5, zorder=3)
+        labels.append((min(s, xedge), r['d'], f'pin {a / 10:.1f} GHz', r))
+    nedge = 0
+    for c, k, a, r, s in sorted(pts, key=lambda p: p[4]):
+        x = min(s, xedge)
+        if s > xedge and k != 'pin':
+            x = xedge - 3.5 * nedge
+            nedge += 1
+        far = f' (+{s:.0f}% \u2192)' if s > xedge else ''
         if k == 'rand':
-            eb(ax, s, r, fmt='s', color=C2, mfc='white', mew=1.0, ms=4, zorder=3)
-            labels.append((s, r['d'], f'rand {a[0] / 10:.1f}–{a[1] / 10:.1f} GHz'))
+            eb(ax, x, r, fmt='s', color=C2, mfc='white', mew=1.0, ms=4, zorder=3)
+            labels.append((x, r['d'], f'rand {a[0] / 10:.1f}–{a[1] / 10:.1f} GHz' + far, r))
         elif k == 'turbo_off':
-            eb(ax, s, r, fmt='^', color=C2, mfc='white', mew=1.0, ms=4.5, zorder=3)
-            labels.append((s, r['d'], 'turbo off'))
+            eb(ax, x, r, fmt='^', color=C2, mfc='white', mew=1.0, ms=4.5, zorder=3)
+            mhz = min(v['mhz'] for v in r['pw'].values()) if r.get('pw') else None
+            tag = f' \u2192 {mhz / 1000:.1f} GHz' if mhz and mhz < 1000 else ''  # c220g5: cap + no_turbo collapses to 0.7 GHz
+            labels.append((x, r['d'], 'turbo off' + tag + far, r))
         elif k == 'pin_min':
-            eb(ax, s, r, fmt='*', color=C2, ms=7, mec='white', mew=0.4, zorder=3)
-            labels.append((s, r['d'], f'pin min ({fmin} GHz)'))
+            eb(ax, x, r, fmt='*', color=C2, ms=7, mec='white', mew=0.4, zorder=3)
+            labels.append((x, r['d'], f'pin min ({fmin} GHz)' + far, r))
     # leaking cluster (d > 0.3): stacked labels with leader lines, right of the cluster
     hi = sorted([l for l in labels if l[1] > 0.3 and l[0] < xmax * 0.5], key=lambda l: -l[1])
     xl = max(l[0] for l in hi) + xmax * 0.09
-    for i, (x, y, t) in enumerate(hi):
-        ty = 1.22 - i * 0.115
+    top = ytop - 0.10 - (0.12 if any(r['d'] > ytop - 0.05 for r in refs) else 0)
+    for i, (x, y, t, _) in enumerate(hi):
+        ty = top - i * 0.115
         ax.annotate(t, xy=(x, y), xytext=(xl, ty), fontsize=6, color=INK2, va='center',
                     arrowprops=dict(arrowstyle='-', color='#b0b0b0', lw=0.5, shrinkA=1, shrinkB=2, relpos=(0, 0.5)))
-    # closed points (d <= 0.3): label just above the CI
-    for x, y, t in labels:
-        if (x, y, t) in hi:
+    # closed points (d <= 0.3): label just above the CI; edge points stacked right-aligned
+    edge = 0
+    for x, y, t, r in labels:
+        if any(t == h[2] for h in hi):
             continue
-        r = next(p[3] for p in pts if abs(p[4] - x) < 1e-9 and abs(p[3]['d'] - y) < 1e-9)
-        if t.startswith('rand'):
+        if '\u2192' in t:
+            ax.annotate(t, xy=(x, r['d_hi'] + 0.01), xytext=(xmax - 0.5, 0.36 + edge * 0.1), ha='right', va='bottom',
+                        fontsize=6, color=INK2, arrowprops=dict(arrowstyle='-', color='#b0b0b0', lw=0.5, shrinkA=1, shrinkB=1, relpos=(1, 0)))
+            edge += 1
+        elif t.startswith('rand') and x > xmax * 0.6:
+            ax.text(x, r['d_hi'] + 0.035, t, ha='center', va='bottom', fontsize=6, color=INK2)
+        elif t.startswith('rand'):
             ax.text(x + xmax * 0.02, r['d'], t, ha='left', va='center', fontsize=6, color=INK2)
         else:
             ax.text(x, r['d_hi'] + 0.035, t.replace(' GHz', '').replace('pin ', '') if t[4:5].isdigit() else t,
                     ha='center', va='bottom', fontsize=6, color=INK)
     ax.set_title(title, loc='left')
     ax.set_ylabel("Cohen's d")
-    ax.set_ylim(-0.02, 1.32)
+    ax.set_ylim(-0.02, ytop)
     ax.set_xlim(-6, xmax)
     sec = ax.secondary_yaxis('right', functions=(lambda d: d, lambda d: d))
     ks = [25, 50, 100, 300, 1000]
@@ -103,14 +128,14 @@ def panel(ax, dirs, title, fcap_ratio, xmax):
 def main():
     style()
     g1 = latest('matrix-c220g1-final-1-*')
-    g5 = [os.path.join(DATA, 'matrix-c220g5-cliffpin-1127-2004'), os.path.join(DATA, 'matrix-c220g5-pinedge-1128-0036')]
+    g5 = [latest('matrix-c220g5-final-1-*')]
     used(g1, *g5)
     fig, axs = plt.subplots(2, 1, figsize=(SINGLE, 4.5), sharex=False)
     global fmin
     fmin = '1.2'
     p1, _ = panel(axs[0], [g1], '(a) c220g1, 35 W/pkg, f_cap ≈ 1.9 GHz', 19, 72)
     fmin = '0.8'
-    p5, _ = panel(axs[1], g5, '(b) c220g5, 45 W/pkg, f_cap ≈ 1.7 GHz', 17, 46)
+    p5, _ = panel(axs[1], g5, '(b) c220g5, 45 W/pkg, f_cap ≈ 1.9 GHz', 18, 72)
     for ax in axs:
         ax.axvline(0, color=INK2, lw=0.5)
     axs[1].set_xlabel('slowdown of the attack-load batch vs no defense (%)')

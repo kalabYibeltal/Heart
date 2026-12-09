@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fig 1 (double column) — operating regime: busy MHz, leak Δ% and Cohen's d vs package PL1.
 c220g1: `none`, 12 PL1 points × 6 rounds × 100 iters × flip0/1, round-robin (regime-c220g1-*).
-c220g5 overlay: rapl-sweep-c220g5-1124 (35/45/60 W, 3 rounds × 40 iters).
-Shows the leak window: no leak while the package is not power-limited; on c220g1 the leak persists
-down to 22 W (RAPL clock-modulates below the 1.2 GHz floor), unlike c220g5 at 35 W."""
+c220g5: same design and sample count (12 PL1 points × 6 rounds × 100 iters, regime-c220g5-*);
+its points sit higher (85, 60 … 28 W) because the attack load is power-limited below ~62 W there.
+Shows the leak window: no leak while the package is not power-limited."""
 import re
 
 import numpy as np
@@ -11,8 +11,8 @@ import numpy as np
 from common import (DOUBLE, INK2, OKABE, k99, latest, os, plt, save, stats, style,
                     turbostat_parse, used, DATA)
 
-STOCK_X = 61  # where the stock (85 W) point is drawn, beyond an axis break
-X60 = 56.8      # c220g5's 60 W point, also beyond the break (c220g1 has none)
+STOCK_X = 66  # where the stock (85 W) point is drawn, beyond an axis break
+BREAK = 62.5
 
 
 def pts(d, iters):
@@ -30,19 +30,19 @@ def pts(d, iters):
 
 
 def xpos(w):
-    return STOCK_X if w >= 80 else (X60 if w == 60 else w)
+    return STOCK_X if w >= 80 else w
 
 
 def axis_break(ax):
-    for x in (53.6, 54.2):
+    for x in (BREAK - 0.3, BREAK + 0.3):
         ax.plot([x - 0.25, x + 0.25], [-0.03, 0.03], transform=ax.get_xaxis_transform(),
                 color=INK2, lw=0.7, clip_on=False)
 
 
 def xaxis(ax):
-    ticks = [22, 28, 34, 40, 46, 52, X60, STOCK_X]
+    ticks = [22, 28, 34, 40, 46, 52, 60, STOCK_X]
     ax.set_xticks(ticks)
-    ax.set_xticklabels([str(t) for t in ticks[:-2]] + ['60', '85\nstock'])
+    ax.set_xticklabels([str(t) for t in ticks[:-1]] + ['85\nstock'])
     ax.set_xlim(20, STOCK_X + 1.5)
     ax.set_xlabel('package PL1 (W)')
     axis_break(ax)
@@ -51,9 +51,9 @@ def xaxis(ax):
 def main():
     style()
     g1 = latest('regime-c220g1-*')
-    g5 = os.path.join(DATA, 'rapl-sweep-c220g5-1124')
+    g5 = latest('regime-c220g5-*')
     used(g1, g5)
-    a, b = pts(g1, 100), pts(g5, 40)
+    a, b = pts(g1, 100), pts(g5, 100)
     W = np.array(sorted(a))
     X = np.array([xpos(w) for w in W])
     c1, c5 = OKABE[0], OKABE[1]
@@ -66,16 +66,25 @@ def main():
     f1 = np.array([a[w]['pw'][1]['mhz'] for w in W])
     ax.fill_between(X, np.minimum(f0, f1), np.maximum(f0, f1), color=c1, alpha=0.25, lw=0)
     ax.plot(X, (f0 + f1) / 2, color=c1, marker='o', ms=3, mec='white', mew=0.5, label='c220g1 mean')
-    ax.fill_between([], [], color=c1, alpha=0.25, lw=0, label='pkg0–pkg1 range')
-    ax.legend(loc='center right', bbox_to_anchor=(1.0, 0.40))
-    ax.axhline(1200, color=INK2, lw=0.6)
-    ax.text(51, 1215, 'min P-state 1.2 GHz', fontsize=6, color=INK2, ha='right', va='bottom')
+    W5 = np.array(sorted(b))
+    X5 = np.array([xpos(w) for w in W5])
+    g0 = np.array([b[w]['pw'][0]['mhz'] for w in W5])
+    g1_ = np.array([b[w]['pw'][1]['mhz'] for w in W5])
+    ax.fill_between(X5, np.minimum(g0, g1_), np.maximum(g0, g1_), color=c5, alpha=0.25, lw=0)
+    ax.plot(X5, (g0 + g1_) / 2, color=c5, marker='D', ms=2.8, mec='white', mew=0.5, label='c220g5 mean')
+    ax.fill_between([], [], color=INK2, alpha=0.25, lw=0, label='pkg0–pkg1 range')
+    ax.legend(loc='upper left', handlelength=1.6, labelspacing=0.3, borderaxespad=0.2)
+    for y, t in ((1200, 'c220g1 min 1.2 GHz'), (800, 'c220g5 min 0.8 GHz')):
+        ax.axhline(y, color=INK2, lw=0.6)
+        ax.text(60.5, y + 15, t, fontsize=6, color=INK2, ha='right', va='bottom')
     i22 = list(W).index(22)
-    ax.annotate('clock modulation\nbelow min P-state', xy=(22, f0[i22]), xytext=(25.5, 900),
+    ax.annotate('below min P-state\n(clock modulation)', xy=(22, f0[i22]), xytext=(31, 330),
                 fontsize=6, color=INK2, arrowprops=dict(arrowstyle='-', color=INK2, lw=0.5))
-    ax.axvspan(48, 50.5, color='#eeeeee', lw=0, zorder=0)
-    ax.text(47.6, 2010, 'cap starts\nto bind', fontsize=6, color=INK2, ha='right', va='top')
-    ax.set_ylim(800, 2750)
+    for x0, x1, c in ((48, 50.5, c1), (59, 61, c5)):  # where the cap starts to bind, per node
+        ax.axvspan(x0, x1, color=c, alpha=0.10, lw=0, zorder=0)
+    ax.text(58.6, 1720, 'cap starts\nto bind', fontsize=6, color=INK2, ha='right', va='center')
+    ax.set_ylim(200, 3600)
+    ax.set_yticks([500, 1000, 1500, 2000, 2500])
     ax.set_ylabel('busy frequency (MHz)')
     ax.set_title('(a) attack-load frequency', loc='left')
     xaxis(ax)
@@ -87,10 +96,9 @@ def main():
     hi = np.array([a[w]['dpct_hi'] for w in W])
     ax.fill_between(X, lo, hi, color=c1, alpha=0.2, lw=0)
     ax.plot(X, dp, color=c1, lw=1.2, marker='o', ms=3, mec='white', mew=0.5, label='c220g1')
-    W5 = np.array(sorted(b))
-    ax.errorbar([xpos(w) for w in W5], [b[w]['dpct'] for w in W5],
-                yerr=[[b[w]['dpct'] - b[w]['dpct_lo'] for w in W5], [b[w]['dpct_hi'] - b[w]['dpct'] for w in W5]],
-                fmt='D', color=c5, mfc='white', mew=1, ms=4, capsize=2, lw=0.9, label='c220g5')
+    ax.fill_between(X5, [b[w]['dpct_lo'] for w in W5], [b[w]['dpct_hi'] for w in W5], color=c5, alpha=0.2, lw=0)
+    ax.plot(X5, [b[w]['dpct'] for w in W5], color=c5, lw=1.2, marker='D', ms=2.8, mec='white', mew=0.5,
+            label='c220g5')
     ax.axhline(0, color=INK2, lw=0.6)
     ax.set_ylabel('timing gap flip1 − flip0 (%)')
     ax.set_title('(b) leak Δ, 95% CI over rounds', loc='left')

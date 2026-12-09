@@ -810,3 +810,29 @@ K99 bounds quoted from the figure scripts (bootstrap seed differs slightly from 
     is already power-capped (+2.5% under load) but expensive for a lone request that would otherwise turbo
     (+64%). Ladder bench: ref 2.94 ms, chunk14 2.93, pipeline14x4 8.9, blind 8.99 ms (≈ chunk 352 µs at 1.9 GHz).
   Figures: `make figs` → paper/figs/fig1..fig8 (.pdf/.png), all rendered from these dirs and checked visually.
+
+#### c220g5 FINAL (2026-12-09, node0.kalab-331091, ALL_FINAL_C220G5_DONE 13:00; dirs committed locally)
+Re-ran every c220g5 dataset used in Fig 1–5 at the c220g1 sample counts (`run_final_c220g5.sh`, PL1 45 W/pkg,
+round-robin, round_stats). phase2_micro.sh is now HWP-aware (presets via `hbctl.sh hwp lo`, no passive mode).
+  calib (rapl-pkg-calib-c220g5-1209-0132, both pkgs swept 85→25 W, 30 iters): NOT power-limited ≥ ~62 W (2.47 GHz,
+    62 W/pkg); 45 W 1.88/2.00 GHz (pkg0/pkg1, 122 MHz apart); 35 W 1.22/1.43; pkg0 hits 0.8 GHz at ~30 W.
+    Previous c220g5 node at 45 W: 1.04 GHz ⇒ same SKU, 845 MHz node-to-node spread. f_cap here ≈ ratio 18.
+  regime (regime-c220g5-1209, 85 60 55 52 49 46 43 40 37 34 31 28 W × 6 rounds): window 55 → 31 W, peak 46 W d 0.94
+    [0.87,1.00]; 60 W d 0.07 n.s.; 28 W (pkg0 at floor) d 0.09 [0,0.41] n.s. ⇒ c220g5 HAS a lower edge (c220g1 not).
+    Same zigzag as c220g1 (49 W 0.26 between 46 W 0.94 and 52 W 0.47). Stock 85 W: small OPPOSITE-sign gap
+    +0.41%, d 0.15 [0.06,0.27] (caveat, not the Hertzbleed direction).
+  micro: pstate-latency-c220g5-1209 (HWP, 8 pairs × 50) median 317 µs (c220g1 285); dvfs-tau-c220g5-1209 at 45 W
+    τ90 28–51 ms (c220g1 35 W: 32–45 ms) ⇒ "tens of ms" holds on both platforms.
+  part 1 (matrix-c220g5-final-1-1209, none d 1.73 [1.56,1.93], Δ −18.8 ms, K99 7):
+    pin 1.5/1.6/1.7/1.8  slow +28.9/+20.9/+13.8/+7.4%  d 0.01/0.02/0.00/0.01  all n.s.
+    pin 1.9  +2.7%  d 0.44 [0.31,0.55] LEAKS (pkg0 throttled to 1866 MHz) ⇒ edge exactly at calibrated f_cap.
+    prand 8–30 +17.7% d 0.07 [0,0.17] n.s.; prand 8–18 +56% d 0.02 n.s.; pin_min (0.8) +136% d 0.00 n.s.
+    turbo_off +169% d 0.00 n.s. — ARTIFACT-LIKE: on this node no_turbo=1 + 45 W PL1 drops ALL cores to 700 MHz
+    at only ~29 W/pkg (reproduced by hand; turbo off at stock RAPL runs 2.15 GHz). c220g1 turbo_off just leaked.
+    Fig 4 labels it "turbo off → 0.7 GHz".
+  part 2 (matrix-c220g5-final-2-1209, none d 0.81 [0.53,1.12], Δ −9.0 ms — session drift vs part 1):
+    noise 1/10/30/100 ms slow +1.4/+14.8/+37.1/+91.8%  d 0.95/0.75/0.27/0.01; 100 ms n.s. [0,0.06]. Noise costs
+    ~2× more on c220g5 than c220g1 (+48% at 100 ms).
+  Figures updated: Fig 1 (full c220g5 curve), Fig 2 (both c220g5 pkgs + previous node dashed), Fig 3 (new latency
+  dir), Fig 4(b) (final-1, off-scale points drawn at the right edge), Fig 5 (final-2, c220g5 slowdown in (c)).
+  Old c220g5 dirs (rapl-sweep-1124, pstate-latency-1124, cliffpin/pinedge, noise-1129) are no longer read by figures.
