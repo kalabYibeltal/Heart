@@ -1,0 +1,5 @@
+arm               ms/decaps     sd overhead vs none [95% CI over rounds]
+none                  22.30   0.13                                    —
+blind                 30.97   0.10                +38.9% [+38.2, +39.5]
+projrand              22.33   0.10                   +0.1% [-0.3, +0.6]
+validate              24.88   0.10                +11.6% [+11.0, +12.1]
