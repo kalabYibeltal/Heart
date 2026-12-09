@@ -1,0 +1,4 @@
+HWP sibling cpu24 also written
+HWP enabled: using IA32_HWP_REQUEST min=max (orig 0x80000808)
+TSC 2200.0 ticks/us
+steady period: ratio 30 = 1494 ticks, ratio 8 = 5602 ticks (ratio of periods 0.267, expected 0.267)
