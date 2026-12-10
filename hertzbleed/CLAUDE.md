@@ -867,3 +867,13 @@ analysis/masking_estimate.py, figures/fig9_class1.py (Fig 9). fig3/fig7 cost glo
   Estimate: ladder 2.16→10.75 ms (×4.98), derive_b 10.88→53.95 ms (×4.96) ⇒ decaps ≥ +193% (LOWER BOUND:
   cswap Boolean→arithmetic share conversion not modelled; ESTIMATE, the full ladder is not masked).
 - Tests: TestProjRand* + TestMaskedFp2MulSqr PASS (tests.txt).
+### Class 1 additions — RESULTS c220g1 (node0.kalab-331192, 2026-12-09 20:30→23:06, ALL_CLASS1_DONE)
+Fresh node: ran setup-cloudlab.sh first (pstate-check HONORED). `PL1=35 NODE=c220g1 run_class1.sh`.
+- Leak (matrix-c220g1-class1-1209, 10 rounds × 100, 35 W/pkg, round-robin):
+  none d 0.71 [0.62,0.79] Δ −13.7 ms | blind d 0.05 [0.00,0.15] n.s. (+40% attack load) |
+  **projrand d 0.74 [0.68,0.81] Δ −14.9 ms LEAKS** (+0.2%) | validate d 0.01 [0,0.05] n.s. (−36%).
+- Cost (cost-c220g1-class1-1209; none 29.67 ms): blind +38.2% [37.6,38.7], projrand −0.1% [−0.6,0.5],
+  validate +11.7% [11.3,12.2].
+- Masking (masking-c220g1-1209): mul 652→3423 ns ×5.25, sqr 487→2367 ns ×4.86, add ×2.04, rand_fp2 553 ns.
+  ladder 2.87→14.34 ms (×5.00), derive_b 14.84→72.54 ms (×4.89) ⇒ decaps ≥ +194% (lower bound, estimate).
+- ⇒ Both nodes agree on every Class 1 verdict and cost to within ~1 point. Fig 9 redrawn with both nodes.
