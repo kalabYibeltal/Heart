@@ -1,0 +1,11 @@
+op            plain ns  masked ns  ratio
+mul              651.6     3423.0   5.25
+sqr              486.6     2367.0   4.86
+add               39.3       80.3   2.04
+inv           189418.5   (masked: scaled by the mul ratio)
+rand_fp2         552.9   (one per masked product)
+
+ladder    M=  3025 S=  1134 I=1  plain    2.87 ms (F_p² mul/sqr/inv 94.7%)  masked ≈   14.34 ms  ×5.00 (lower bound)
+derive_b  M= 13829 S=  8385 I=3  plain   14.84 ms (F_p² mul/sqr/inv 92.0%)  masked ≈   72.54 ms  ×4.89 (lower bound)
+
+ladder variants (Go bench, ns/op): ref 2.96 ms, chunk14 2.98 ms, pipeline14x4 8.88 ms, blind 8.72 ms, projrand 2.92 ms

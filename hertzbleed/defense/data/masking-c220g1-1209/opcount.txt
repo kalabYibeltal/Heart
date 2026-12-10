@@ -1,0 +1,6 @@
+=== RUN   TestOpCountsDecaps
+OPCOUNT ladder mul=3025 sqr=1134 inv=1
+OPCOUNT derive_b mul=13829 sqr=8385 inv=3
+--- PASS: TestOpCountsDecaps (0.05s)
+PASS
+ok  	github.com/cloudflare/circl/dh/sidh/internal/p751	0.053s

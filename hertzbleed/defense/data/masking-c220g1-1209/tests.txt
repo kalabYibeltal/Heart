@@ -1,0 +1,8 @@
+=== RUN   TestProjRandLadderMatchesOriginal
+--- PASS: TestProjRandLadderMatchesOriginal (0.47s)
+=== RUN   TestProjRandKeepsZeroCoordinate
+--- PASS: TestProjRandKeepsZeroCoordinate (0.00s)
+=== RUN   TestMaskedFp2MulSqr
+--- PASS: TestMaskedFp2MulSqr (0.01s)
+PASS
+ok  	github.com/cloudflare/circl/dh/sidh/internal/p751	0.480s
