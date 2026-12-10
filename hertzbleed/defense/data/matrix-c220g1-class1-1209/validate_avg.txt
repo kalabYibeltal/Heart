@@ -1,0 +1,7 @@
+# validate N0=999 N1=999 mean0=0.613211 mean1=0.61339 delta=+0.0001789 (+0.029%) pooled_sd=0.01406 cohen_d=0.0127
+K=     1  acc_boot=0.5060  acc_gauss=0.5025  t_welch=0.01
+K=    10  acc_boot=0.5120  acc_gauss=0.5080  t_welch=0.03
+K=   100  acc_boot=0.5277  acc_gauss=0.5254  t_welch=0.09
+K=  1000  acc_boot=nan  acc_gauss=0.5797  t_welch=0.28
+K= 10000  acc_boot=nan  acc_gauss=0.7376  t_welch=0.90
+K99 = 133763  -> time-to-key ~ 133763 x 378 bits = 50562414 measurements (x samples/measurement)
