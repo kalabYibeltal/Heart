@@ -849,3 +849,21 @@ round-robin, round_stats). phase2_micro.sh is now HWP-aware (presets via `hbctl.
 - NEW: masked F_p² multiplication microbenchmark (2-share additive masking, fresh randomness
   per multiplication). Benchmark vs plain mul; estimate the masked ladder+isogeny cost from
   operation counts. Do NOT mask the full ladder (out of scope); report as an estimate.
+### Class 1 additions — RESULTS (c220g5 node0.kalab-331091, 2026-12-09 15:41→17:08, ALL_CLASS1_DONE)
+Runner: `defense/scripts/run_class1.sh` (tmux; steps leak cost mask; defaults PL1=45 NODE=c220g5).
+**Rerun on c220g1:** `PL1=35 NODE=c220g1 bash defense/scripts/run_class1.sh` → dirs
+matrix-c220g1-class1-*, cost-c220g1-class1-*, masking-c220g1-*; `make figs` then draws both nodes in Fig 9.
+Code: defense.go (HB_PROJRAND, randomizeProjective), defense_test.go (ProjRand tests),
+masking_bench_test.go (maskedMul/Sqr + BenchmarkMasking/DecapsParts), opcount*.go (`-tags hbcount`),
+analysis/masking_estimate.py, figures/fig9_class1.py (Fig 9). fig3/fig7 cost glob now 'cost-c220g1-[0-9]*'.
+- Leak (matrix-c220g5-class1-1209, 10 rounds × 100, 45 W/pkg, round-robin):
+  none d 0.81 [0.65,0.97] Δ −10.1 ms K99 33 | blind d 0.14 [0.01,0.42] p 0.38 n.s. (+40% attack load) |
+  **projrand d 0.73 [0.54,0.92] Δ −9.6 ms, LEAKS (as expected: λ·0 = 0)** (+0.6%) |
+  validate d 0.03 n.s. (−36% attack load: the attack ciphertexts are rejected early).
+- Cost, honest decaps, stock (cost-c220g5-class1-1209; none 22.30 ms): blind +38.9% [38.2,39.5],
+  projrand +0.1% [−0.3,0.6], validate +11.6% [11.0,12.1].
+- Masking (masking-c220g5-1209): mul 488→2548 ns ×5.22, sqr 355→1799 ns ×5.06, add ×2.05, rand_fp2 437 ns.
+  Op counts: ladder M 3025 S 1134 I 1; derive_b (ladder+isogeny) M 13829 S 8385 I 3; F_p² mul/sqr/inv = 93% of time.
+  Estimate: ladder 2.16→10.75 ms (×4.98), derive_b 10.88→53.95 ms (×4.96) ⇒ decaps ≥ +193% (LOWER BOUND:
+  cswap Boolean→arithmetic share conversion not modelled; ESTIMATE, the full ladder is not masked).
+- Tests: TestProjRand* + TestMaskedFp2MulSqr PASS (tests.txt).

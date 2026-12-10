@@ -44,7 +44,7 @@ def meta(c):
 
 
 def cost_table():
-    c = sorted(glob.glob(os.path.join(DATA, 'cost-c220g1-*', 'raw.txt')))
+    c = sorted(glob.glob(os.path.join(DATA, 'cost-c220g1-[0-9]*', 'raw.txt')))
     if not c:
         return {}, None
     v = {}

@@ -29,7 +29,7 @@ def lat(d):
 def chunk_us():
     """14-way chunk of the p751 B ladder at f_cap (1.9 GHz), from the cost dir's Go bench of the
     reference ladder (single thread, stock RAPL → 3.2 GHz turbo on c220g1). None if absent."""
-    c = sorted(glob.glob(os.path.join(DATA, 'cost-c220g1-*', 'ladder_bench.txt')))
+    c = sorted(glob.glob(os.path.join(DATA, 'cost-c220g1-[0-9]*', 'ladder_bench.txt')))
     if not c:
         return None, None
     ns = [float(m.group(1)) for line in open(c[-1])
