@@ -52,7 +52,14 @@ declare -A ENVS=(
   [blind]="HB_BLIND=1"
   [projrand]="HB_PROJRAND=1"   # randomized projective coordinates (Class 1, expected to FAIL)
   [validate]="HB_VALIDATE=1"   # CIRCL 10923e8 CLN validation in DeriveSecretB (Class 1)
+  # Goldilocks-style online scheduler (defense/tools/gl_sched.c; the daemon IS the defense, library
+  # path = none). gl_warm: daemon started at the config's slot + GL_WARM_S s unmeasured attack load,
+  # then both flips with the daemon running. gl_cold: daemon restarted from ratio 32 before EVERY batch.
+  [gl_warm]=""
+  [gl_cold]=""
 )
+GL=$ROOT/defense/tools/gl_sched
+GL_WARM_S=${GL_WARM_S:-60}
 DEFENSES=${DEFENSES:-"none chunk14 pipeline14 pipeline27 noise50us noise1ms blind"}
 
 [[ -x $BIN ]] || { echo "build sike_local first (see CLAUDE.md)"; exit 1; }
@@ -88,6 +95,7 @@ for d in $DEFENSES; do
 done
 
 is_pstate() { [[ $1 == pstate_* || $1 == prand_* || $1 =~ ^pin_[0-9]+$ ]]; }
+is_gl() { [[ $1 == gl_warm || $1 == gl_cold ]]; }
 lo_ratio() {  # lowest ratio a P-state config will request
   if [[ $1 =~ ^prand_([0-9]+)_ || $1 =~ ^pin_([0-9]+)$ ]]; then echo "${BASH_REMATCH[1]}"
   else echo $(( (0x$(sudo rdmsr -p0 0xce) >> 40) & 0xff )); fi
@@ -98,7 +106,9 @@ set_mode() {  # non-HWP only: intel_pstate active|passive
 }
 prep_cfg() {
   [[ -n ${DRY:-} ]] && return 0
-  if is_pstate "$1"; then
+  if is_gl "$1"; then
+    set_mode passive   # the daemon writes PERF_CTL itself; active mode would overwrite it
+  elif is_pstate "$1"; then
     set_mode passive
     # preset every CPU (incl. idle SMT siblings) so no stale higher request lifts a core
     [[ $PSTATE_BACKEND == msr ]] && "$HERE/hbctl.sh" perfctl "$(lo_ratio "$1")" >/dev/null
@@ -119,23 +129,37 @@ post_cfg() {
   is_pstate "$1" && [[ $PSTATE_BACKEND == hwp ]] && "$HERE/hbctl.sh" hwp-reset >/dev/null
   return 0
 }
-trap 'post_cfg turbo_off; post_cfg pin_min; set_mode active' EXIT
+gl_stop() { [[ -f $OUT/.gl.pid ]] || return 0; sudo kill -TERM "$(cat "$OUT/.gl.pid")" 2>/dev/null || true
+  while sudo kill -0 "$(cat "$OUT/.gl.pid")" 2>/dev/null; do sleep 0.2; done; rm -f "$OUT/.gl.pid"; }
+trap 'gl_stop; post_cfg turbo_off; post_cfg pin_min; set_mode active' EXIT
 
 run_pair() {  # run_pair <defense> <round>: flip0 then flip1
-  local d=$1 r=$2 tspid= cmd
+  local d=$1 r=$2 tspid= cmd glenv=
   prep_cfg "$d"
+  if is_gl "$d" && [[ -z ${DRY:-} ]]; then
+    rm -f "$OUT/.gl.pid"
+    sudo "$GL" -o "$OUT/gl_traj_${d}_r${r}.csv" -p "$OUT/.gl.pid" > "$OUT/gl_exit_${d}_r${r}.txt" &
+    while [[ ! -s $OUT/.gl.pid ]]; do sleep 0.1; done
+    if [[ $d == gl_warm ]]; then  # unmeasured convergence: attack load for GL_WARM_S s
+      echo "[$(date +%H:%M:%S) $d r$r] warm-up ${GL_WARM_S}s"
+      timeout "$GL_WARM_S" "$BIN" 0 "$KEY" "$BIT" "$THREADS" 100000 > /dev/null 2>&1 || true
+    else
+      glenv="HB_GL_RESET_PID=$(cat "$OUT/.gl.pid")"
+    fi
+  fi
   if [[ -n ${POWERLOG:-} && -z ${DRY:-} ]]; then
     echo "# round $r $(date -Is)" >> "$OUT/${d}_power.txt"
     sudo turbostat -q -s Package,Busy%,Bzy_MHz,PkgWatt -i ${POWER_INT:-5} >> "$OUT/${d}_power.txt" 2>&1 & tspid=$!
   fi
   for flip in 0 1; do
-    cmd="env ${ENVS[$d]} $BIN $flip $KEY $BIT $THREADS $ITERS"
-    is_pstate "$d" && cmd="sudo $cmd"
+    cmd="env ${ENVS[$d]} $glenv $BIN $flip $KEY $BIT $THREADS $ITERS"
+    { is_pstate "$d" || [[ $d == gl_cold ]]; } && cmd="sudo $cmd"
     echo "[$(date +%H:%M:%S) $d r$r f$flip] $cmd"
     [[ -n ${DRY:-} ]] && continue
     $cmd | tee -a "$OUT/${d}_f${flip}.log" | grep '^ALL_DURATION' >> "$OUT/${d}_f${flip}.txt"
   done
   [[ -n $tspid ]] && { sudo pkill -f "turbostat -q -s Package" || true; wait $tspid 2>/dev/null || true; }
+  if is_gl "$d" && [[ -z ${DRY:-} ]]; then gl_stop; wait 2>/dev/null || true; gzip -f "$OUT/gl_traj_${d}_r${r}.csv"; fi
   post_cfg "$d"
 }
 summarize() {
