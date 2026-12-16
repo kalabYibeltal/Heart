@@ -2,9 +2,11 @@
 """Fig 5 — Class 4 noise injection (busy-spin U[0, N µs] after every ladder), small multiples
 sharing a log noise axis: (a) per-sample spread σ_w, (b) Cohen's d with the model
 d = |Δ0| / sqrt(σ0² + σn²) (σn = k·N fitted to the excess variance), (c) slowdown.
-c220g1: matrix-c220g1-final-2-* (35 W/pkg, 10 rounds). c220g5 (45 W/pkg, 10 rounds) as hollow
+c220g1: matrix-c220g1-final-2-* (35 W/pkg, 10 rounds) plus the 40–90 ms points from
+matrix-c220g1-noise-* (same setting, separate run with its own `none`). c220g5 (45 W/pkg, 10 rounds) as hollow
 markers: matrix-c220g5-final-2-*. Override the c220g1 dir with FIG5_DIR=... for testing.
 Single-hue sequential ramp (noise magnitude is ordered); one hue for every panel."""
+import glob
 import os
 import re
 
@@ -15,14 +17,19 @@ from common import DATA, INK, INK2, SINGLE, latest, plt, save, slowdown, stats, 
 RAMP = ['#cbc3f5', '#a594ec', '#7f66e0', '#5a3fcc', '#3b2496']  # light → dark violet (none → max)
 
 
-def series(d):
+def series(d, extra=()):
+    """noise points of d plus those of each extra dir (a separate run with its own `none`);
+    slowdown is always taken against the `none` of the run the point came from."""
     ref = stats(d, 'none')
     out = [(0, ref, 0.0)]
-    for f in os.listdir(d):
-        if (m := re.match(r'noise_(\d+)_f0\.txt$', f)):
-            r = stats(d, f'noise_{m.group(1)}')
-            if r:
-                out.append((int(m.group(1)), r, slowdown(r, ref)))
+    for dd in (d, *extra):
+        rr = ref if dd == d else stats(dd, 'none')
+        for f in os.listdir(dd):
+            if (m := re.match(r'noise_(\d+)_f0\.txt$', f)):
+                if os.path.exists(os.path.join(dd, f'noise_{m.group(1)}_f1.txt')):
+                    r = stats(dd, f'noise_{m.group(1)}')
+                    if r:
+                        out.append((int(m.group(1)), r, slowdown(r, rr)))
     return sorted(out, key=lambda x: x[0]), ref
 
 
@@ -30,8 +37,10 @@ def main():
     style()
     g1 = os.environ.get('FIG5_DIR') or latest('matrix-c220g1-final-2-*')
     g5 = latest('matrix-c220g5-final-2-*')
-    used(g1, g5)
-    s1, ref1 = series(g1)
+    # extra noise points 40–90 ms (c220g1, 35 W/pkg, 10 rounds, own `none`)
+    gx = [] if os.environ.get('FIG5_DIR') else sorted(glob.glob(os.path.join(DATA, 'matrix-c220g1-noise-*')))
+    used(g1, *gx, g5)
+    s1, ref1 = series(g1, gx)
     s5, ref5 = series(g5)
     X0 = 300  # where `none` is drawn on the log axis (µs)
 
@@ -81,9 +90,10 @@ def main():
 
     # (c) slowdown
     ax = axs[2]
+    LAB = {1000, 10000, 30000, 100000}  # label a subset; 30–100 ms is dense on the log axis
     for (n, r, sl), x, c in zip(s1, xs(s1), cols):
-        ax.vlines(x, 0, sl, color=c, lw=5)
-        if n:
+        ax.vlines(x, 0, sl, color=c, lw=5 if n < 30000 else 3)
+        if n in LAB:
             ax.text(x / 1.08, sl + 3, f'+{sl:.0f}%', ha='right', va='bottom', fontsize=6, color=INK)
     for (n, r, sl), x in zip(s5, xs(s5)):
         if n:
@@ -94,7 +104,7 @@ def main():
     ax.set_xscale('log')
     ticks = [X0] + [n for n, _, _ in s1[1:]]
     ax.set_xticks(ticks)
-    ax.set_xticklabels(['none'] + [f'{n / 1000:g}' for n in ticks[1:]])
+    ax.set_xticklabels(['none'] + [f'{n / 1000:g}' if n in LAB or n == 50000 else '' for n in ticks[1:]])
     ax.minorticks_off()
     ax.set_xlim(X0 / 1.8, 2.2e5)
     ax.set_xlabel('noise per ladder, U[0, N] with N (ms)')
