@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/cloudflare/circl/dh/sidh"
@@ -290,8 +291,18 @@ func main() {
 	all_duration := time.Since(all_start)
 
 	fmt.Println("SET UP", all_duration)
+	// gl_cold (Goldilocks-style scheduler, defense/tools/gl_sched.c): HB_GL_RESET_PID=<daemon pid>
+	// makes the daemon restart from ratio 32 before EVERY batch (SIGUSR1), outside the timed region.
+	glPid, _ := strconv.Atoi(os.Getenv("HB_GL_RESET_PID"))
 	// Start the local POC attack
 	for i := 0; i < iterations_int; i++ {
+		if glPid > 0 {
+			if err := syscall.Kill(glPid, syscall.SIGUSR1); err != nil {
+				fmt.Println("GL_RESET_ERROR", err)
+				os.Exit(1)
+			}
+			time.Sleep(5 * time.Millisecond) // daemon loop is 1 ms; the reset write lands well before this
+		}
 		all_start := time.Now()
 
 		wg_sike.Add(number_thread_int)
