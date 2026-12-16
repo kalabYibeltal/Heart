@@ -1,0 +1,7 @@
+# gl_warm N0=999 N1=999 mean0=1.1541 mean1=1.15421 delta=+0.0001166 (+0.010%) pooled_sd=0.03006 cohen_d=0.0039
+K=     1  acc_boot=0.5035  acc_gauss=0.5008  t_welch=0.00
+K=    10  acc_boot=0.5012  acc_gauss=0.5024  t_welch=0.01
+K=   100  acc_boot=0.5115  acc_gauss=0.5077  t_welch=0.03
+K=  1000  acc_boot=nan  acc_gauss=0.5245  t_welch=0.09
+K= 10000  acc_boot=nan  acc_gauss=0.5769  t_welch=0.27
+K99 = 1437578  -> time-to-key ~ 1437578 x 378 bits = 543404484 measurements (x samples/measurement)
