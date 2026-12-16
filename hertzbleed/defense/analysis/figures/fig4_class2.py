@@ -5,7 +5,12 @@ Pins are connected in ratio order and labelled in GHz; random ranges, turbo off,
 separate markers. (a) c220g1 final matrix part 1 (35 W/pkg, 10 rounds). (b) c220g5 final matrix
 part 1 (45 W/pkg, 10 rounds, same design: pins f_cap−3 … f_cap+1, two random ranges, turbo off,
 pin min; matrix-c220g5-final-1-*).
-Shows the cliff at f_cap and that the best pin sits just under it."""
+Shows the cliff at f_cap and that the best pin sits just under it.
+Goldilocks-style online scheduler (tools/gl_sched.c; c220g1 only): down-triangles in (a), filled = warm
+(converged before measuring), hollow = cold (restarted from 3.2 GHz before every batch); from
+matrix-c220g1-gl-* (a later c220g1 node, 35 W/pkg, 10 rounds), slowdown vs THAT session's `none`.
+Caption note: "Goldilocks-style: c220g1 only." """
+import glob
 import re
 
 import numpy as np
@@ -136,6 +141,21 @@ def main():
     p1, _ = panel(axs[0], [g1], '(a) c220g1, 35 W/pkg, f_cap ≈ 1.9 GHz', 19, 72)
     fmin = '0.8'
     p5, _ = panel(axs[1], g5, '(b) c220g5, 45 W/pkg, f_cap ≈ 1.9 GHz', 18, 72)
+    gl = sorted(glob.glob(os.path.join(DATA, 'matrix-c220g1-gl-*')))
+    if gl:
+        used(gl[-1])
+        gref = stats(gl[-1], 'none')
+        for c, filled, lab, ty in (('gl_warm', True, 'Goldilocks-style, warm', 0.26),
+                                   ('gl_cold', False, 'Goldilocks-style, cold', 0.36)):
+            r = stats(gl[-1], c)
+            if r is None:
+                continue
+            s = slowdown(r, gref)
+            eb(axs[0], s, r, fmt='v', color=C2, mfc=C2 if filled else 'white', mew=1.0, ms=5, zorder=4)
+            axs[0].annotate(lab, (s, r['d']), xytext=(30, ty), fontsize=6, color=INK, ha='left', va='center',
+                            arrowprops=dict(arrowstyle='-', color='#b0b0b0', lw=0.5, shrinkA=1, shrinkB=3, relpos=(0, 0.5)))
+            print(f"c220g1 {c:14} d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] Δ={r['delta']:+.2f} "
+                  f"[{r['delta_lo']:+.2f},{r['delta_hi']:+.2f}] slow={s:+.1f}% rounds={r['rounds']} ({os.path.basename(gl[-1])})")
     for ax in axs:
         ax.axvline(0, color=INK2, lw=0.5)
     axs[1].set_xlabel('slowdown of the attack-load batch vs no defense (%)')
@@ -143,7 +163,8 @@ def main():
     # legend (marker semantics) once
     h = [plt.Line2D([], [], marker='o', color=C2, mfc=C2, ls='', ms=4.5, label='pinned ≤ f_cap (label: GHz)'),
          plt.Line2D([], [], marker='o', color=C2, mfc='white', ls='', ms=4.5, label='pinned > f_cap'),
-         plt.Line2D([], [], marker='s', color=C2, mfc='white', ls='', ms=4, label='random range')]
+         plt.Line2D([], [], marker='s', color=C2, mfc='white', ls='', ms=4, label='random range'),
+         plt.Line2D([], [], marker='v', color=C2, mfc=C2, ls='', ms=5, label='Goldilocks-style (online)')]
     axs[0].legend(handles=h, loc='upper right', fontsize=6, handletextpad=0.3)
     for tag, pts in (('c220g1', p1), ('c220g5', p5)):
         for c, k, a, r, s in pts:

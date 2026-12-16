@@ -26,6 +26,8 @@ def meta(c):
     if m := re.fullmatch(r'prand_(\d+)_(\d+)', c):
         return ('Class 2 (frequency)', 'medium', 'node-wide, root, lib',
                 f'rand {int(m.group(1)) / 10:.1f}–{int(m.group(2)) / 10:.1f} GHz')
+    if c in ('gl_warm', 'gl_cold'):  # Goldilocks-style online scheduler (tools/gl_sched.c): new daemon code
+        return 'Class 2 (frequency)', 'medium', 'node-wide, root', f"GL-style, {c[3:]}"
     if c == 'turbo_off':
         return 'Class 2 (frequency)', 'low', 'node-wide, root', 'turbo off'
     if c == 'pin_min':
@@ -61,6 +63,20 @@ def cost_table():
     return {a: np.mean(x) / base * 100 - 100 for a, x in v.items()}, os.path.dirname(c[-1])
 
 
+def gl_cost():
+    """honest single-request cost of the Goldilocks-style daemon (cost-c220g1-gl-*): cold, after_attack."""
+    c = sorted(glob.glob(os.path.join(DATA, 'cost-c220g1-gl-*', 'raw.txt')))
+    if not c:
+        return None, None, None
+    v = {}
+    for line in open(c[-1]):
+        p = line.split()
+        if len(p) == 3:
+            v.setdefault(p[0], {})[p[1]] = float(p[2])
+    ov = lambda a: np.mean([v[a][r] / v['none'][r] for r in v[a] if r in v['none']]) * 100 - 100  # noqa: E731
+    return ov('gl_honest_cold'), ov('gl_honest_after_attack'), os.path.dirname(c[-1])
+
+
 def pareto(pts):
     s = sorted(pts, key=lambda p: (p[0], p[1]))
     front, best = [], np.inf
@@ -79,7 +95,11 @@ def main():
         if c:
             parts.append(c[-1])
     cost, cdir = cost_table()
-    used(*parts, *([cdir] if cdir else []))
+    gl = sorted(glob.glob(os.path.join(DATA, 'matrix-c220g1-gl-*')))
+    gl_cold_cost, gl_after_cost, gcdir = gl_cost()
+    if gl_cold_cost is not None:  # cost column = gl_honest_cold for both rows; after-attack in the footnote
+        cost['gl_warm'] = cost['gl_cold'] = gl_cold_cost
+    used(*parts, *gl[-1:], *([cdir] if cdir else []), *([gcdir] if gcdir else []))
     rows = []
     for d in parts:
         ref = stats(d, 'none')
@@ -91,6 +111,12 @@ def main():
                 r = stats(d, c)
                 if r:
                     rows.append((c, r, slowdown(r, ref), d))
+    if gl:  # later c220g1 node, same 35 W/pkg; slowdown vs that session's own none
+        gref = stats(gl[-1], 'none')
+        for c in ('gl_warm', 'gl_cold'):
+            r = stats(gl[-1], c)
+            if r:
+                rows.append((c, r, slowdown(r, gref), gl[-1]))
 
     fig = plt.figure(figsize=(DOUBLE, 3.5), constrained_layout=False)
     ax = fig.add_axes([0.075, 0.25, 0.47, 0.67])
@@ -111,7 +137,7 @@ def main():
     for i, (s, y, lab, cl, r) in enumerate(cluster):
         ax.annotate(lab, (s, y), xytext=(xcol, 1.8 * 0.86 ** i), fontsize=5.8, color=INK2, va='center',
                     arrowprops=dict(arrowstyle='-', color='#b8b8b8', lw=0.5, shrinkA=1, shrinkB=2, relpos=(0, 0.5)))
-    left = {'pin 1.6 GHz', 'blinding'}  # label centred above (neighbours sit left/right)
+    left = {'pin 1.6 GHz', 'blinding', 'GL-style, cold'}  # label centred above (neighbours sit left/right)
     for s, y, lab, cl, r in pts:
         if any(lab == c[2] for c in cluster):
             continue
@@ -159,13 +185,15 @@ def main():
         tx.scatter([0.005], [y - dy * 0.32], s=10, marker=EFFORT_MK[eff], color=CLASS[cl], transform=tx.transAxes, clip_on=False)
         k = fmt_k99(r) if c != 'none' else f"{(4.65 / r['d']) ** 2:.0f}"
         cs = cost.get(c)
-        vals = [lab, comp, k, '—' if c == 'none' else (f'{cs:+.0f}%' if cs is not None else 'n/a')]
+        vals = [lab, comp, k, '—' if c == 'none' else (f'{cs:+.0f}%' + ('²' if c.startswith('gl_') else '') if cs is not None else 'n/a')]
         for j, (x, v) in enumerate(zip(xcol, vals)):
             tx.text(x + (0.035 if j == 0 else 0), y, v, fontsize=5.6, va='top', transform=tx.transAxes,
                     color=INK if (j != 2 or leaks(r) or c == 'none') else '#1a7f37')
     tx.text(0, 0.97 - dy * (n + 1.3), '≥ (green): not significant; bound (4.65/d_hi)² from 95% CI of d.\n'
             '¹ honest Decapsulate, 1 thread, stock RAPL, vs none (10×100).\n'
-            '   Pins lose turbo here (3.2 GHz → pin); capped attack load: (a).',
+            '   Pins lose turbo here (3.2 GHz → pin); capped attack load: (a).'
+            + (f'\n² GL-style: daemon started fresh; left in its post-attack state\n'
+               f'   (no revisits, stays at 1.6 GHz): {gl_after_cost:+.0f}%.' if gl_after_cost is not None else ''),
             fontsize=5.2, color=INK2, va='top', transform=tx.transAxes, linespacing=1.35)
     for c, r, s, d in rows:
         print(f"{c:14} slow={s:+6.1f}% d={r['d']:.2f} [{r['d_lo']:.2f},{r['d_hi']:.2f}] leaks={leaks(r)} K99 {fmt_k99(r)} "

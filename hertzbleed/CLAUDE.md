@@ -956,3 +956,28 @@ Measure TWO numbers and report both:
 ### Time budget
 Implement + test daemon: ~1–2 h. Matrix: 4 configs × 10 rounds, the same as one Class 2
 session plus 60 s convergence per gl_warm slot. Report the estimated wall time before starting.
+
+### GOLDILOCKS-STYLE — RESULTS (c220g1 node0.kalab-331701, 2026-12-16, ALL_GL_DONE; dirs committed locally)
+Run: `defense/scripts/run_gl.sh` → matrix-c220g1-gl-1216 (none pin_19 gl_warm gl_cold, 10 rounds, 35 W/pkg,
+round-robin) + cost-c220g1-gl-1216 (`gl_honest.sh`). Summary: `analysis/gl_summary.py MATRIX COST` →
+matrix-c220g1-gl-1216/gl_summary.txt. Pilot (3×90 s): data/gl-pilot-c220g1-1216.
+Code: defense/tools/gl_sched.c (+Makefile), sike_local HB_GL_RESET_PID hook (SIGUSR1 restart before every
+batch, outside the timed region), run_defense_matrix.sh configs gl_warm/gl_cold (intel_pstate passive).
+- none d 0.64 [0.54,0.75] Δ −14.1 ms (this node; K99 53). pin_19 LEAKS here: d 0.71 [0.63,0.82], −2.5%
+  (this node's f_cap ≈ 1.8 GHz: none runs 1.80–1.86 GHz; pin 1.8 holds at 33 W — see pinmore-1216).
+- gl_warm: d 0.00 [0.00,0.08] n.s., K99 ≥ 3352, slowdown +14.9%. Converged ratio per round
+  [16,17,16,16,17,16,16,16,16,16] (1.6–1.7 GHz, 2–3 bins BELOW f_cap); attack start → last step median
+  358 ms (max 973); 15–16 step-downs; 0 steps during measurement; measured MHz = requested (95th pct gap 2 MHz),
+  29–30 W/pkg < 35 W.
+- gl_cold: d 0.11 [0.07,0.15], Δ −4.1 [−5.8,−2.5] ms SIGNIFICANT ⇒ LEAKS (K99 1851, ~35× baseline),
+  slowdown +0.7%, σ_w 38 ms. 2000 batches: end ratio 17 (1635), 16 (348), 22–26 (17: first batch after the
+  ~16 s setup, the 1 s RAPL window still has budget); reset → last step median 239 ms (max 711).
+- Honest cost (1 thread, default PL1, vs none 30.0 ms): pin_19 +65.8%; gl_honest_cold +22.1% [19.3,24.9]
+  (NOT ≈0: the bench drops the daemon to ratio 24–30 within 0.5 s — turbo-bin limits with several busy
+  cores, not the power cap); gl_honest_after_attack +101.6% [95.2,108.0] (stays at 16: no revisits).
+- Sanity checks: 1 FAIL (16/17, not 19; overshoot because 5×1 ms reaction < RAPL/DVFS τ of tens of ms);
+  2 PASS; 3 FAIL (daemon 19% of one CPU = 0.6% of the 32-CPU node; 32 MSR reads/ms, each an IPI);
+  4 FAIL marginally (none d 0.64 vs 0.70–0.85; this node's baselines are 0.56–0.65).
+- Figures: fig4 (a) down-triangles (filled warm, hollow cold; from matrix-c220g1-gl-*, slowdown vs that
+  session's none); fig7 rows "GL-style, warm/cold", cost = gl_honest_cold, footnote ² = after_attack.
+  Pareto front unchanged (gl_warm dominated by pin 1.9 of final-1; gl_cold leaks).
