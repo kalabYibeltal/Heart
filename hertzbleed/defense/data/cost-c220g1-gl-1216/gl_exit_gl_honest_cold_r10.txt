@@ -1,0 +1,1 @@
+GL_EXIT final_ratio=27 steps=5 resets=0 cpu_s=0.406 wall_s=3.987 cpu_frac=0.10186 cores=16
