@@ -99,7 +99,8 @@ def main():
     gl_cold_cost, gl_after_cost, gcdir = gl_cost()
     if gl_cold_cost is not None:  # cost column = gl_honest_cold for both rows; after-attack in the footnote
         cost['gl_warm'] = cost['gl_cold'] = gl_cold_cost
-    used(*parts, *gl[-1:], *([cdir] if cdir else []), *([gcdir] if gcdir else []))
+    pm_dirs = sorted(glob.glob(os.path.join(DATA, 'matrix-c220g1-pinmore-*')))[-1:]
+    used(*parts, *pm_dirs, *gl[-1:], *([cdir] if cdir else []), *([gcdir] if gcdir else []))
     rows = []
     for d in parts:
         ref = stats(d, 'none')
@@ -111,6 +112,15 @@ def main():
                 r = stats(d, c)
                 if r:
                     rows.append((c, r, slowdown(r, ref), d))
+    # pin 1.8 / pin min: re-measured on the second c220g1 node (matrix-c220g1-pinmore-*, 10 rounds, same
+    # 35 W/pkg); these replace the final-1 points (whose CIs were widened by one outlier round each).
+    pm = sorted(glob.glob(os.path.join(DATA, 'matrix-c220g1-pinmore-*')))
+    if pm:
+        pref = stats(pm[-1], 'none')
+        for c in ('pin_18', 'pin_min'):
+            r = stats(pm[-1], c)
+            if r:
+                rows = [x for x in rows if x[0] != c] + [(c, r, slowdown(r, pref), pm[-1])]
     if gl:  # later c220g1 node, same 35 W/pkg; slowdown vs that session's own none
         gref = stats(gl[-1], 'none')
         for c in ('gl_warm', 'gl_cold'):
@@ -121,8 +131,13 @@ def main():
     fig = plt.figure(figsize=(DOUBLE, 3.5), constrained_layout=False)
     ax = fig.add_axes([0.075, 0.25, 0.47, 0.67])
     pts = []
+    def lab2(c, d):
+        lab = meta(c)[3]
+        return lab + '†' if ('-gl-' in d or '-pinmore-' in d) else lab
+
     for c, r, s, d in rows:
-        cl, eff, comp, lab = meta(c)
+        cl, eff, comp, _ = meta(c)
+        lab = lab2(c, d)
         y = max(r['d_hi'], 0.02)
         ax.scatter(s, y, s=34, marker=EFFORT_MK[eff], color=CLASS[cl], edgecolor='white', lw=0.6, zorder=3)
         pts.append((s, y, lab, cl, r))
@@ -137,11 +152,17 @@ def main():
     for i, (s, y, lab, cl, r) in enumerate(cluster):
         ax.annotate(lab, (s, y), xytext=(xcol, 1.8 * 0.86 ** i), fontsize=5.8, color=INK2, va='center',
                     arrowprops=dict(arrowstyle='-', color='#b8b8b8', lw=0.5, shrinkA=1, shrinkB=2, relpos=(0, 0.5)))
-    left = {'pin 1.6 GHz', 'blinding', 'GL-style, cold'}  # label centred above (neighbours sit left/right)
+    left = {'pin 1.6 GHz', 'blinding', 'GL-style, cold†'}
+    FAR = {'pin 1.8 GHz†': (-24, 0.066)}  # label centred above (neighbours sit left/right)
     for s, y, lab, cl, r in pts:
         if any(lab == c[2] for c in cluster):
             continue
         on = (s, y) in fr
+        if lab in FAR:  # crowded spot: label in free space with a leader line
+            ax.annotate(lab, (s, y), xytext=FAR[lab], fontsize=5.8, color=INK if on else INK2, va='center', ha='left',
+                        fontweight='bold' if on else 'normal',
+                        arrowprops=dict(arrowstyle='-', color='#b8b8b8', lw=0.5, shrinkA=1, shrinkB=3, relpos=(1, 0.5)))
+            continue
         lf = lab in left
         ax.annotate(lab, (s, y), xytext=(0 if lf else 4, 4 if lf else (2 if on else -2)), textcoords='offset points',
                     fontsize=5.8, ha='center' if lf else 'left', color=INK if on else INK2,
@@ -177,7 +198,8 @@ def main():
         tx.text(x + (0.035 if x == 0 else 0), 0.97, h, fontsize=6, fontweight='bold', va='top', transform=tx.transAxes)
     tx.plot([0, 1], [0.97 - dy * 0.95] * 2, color=INK2, lw=0.5, transform=tx.transAxes)
     for i, (c, r, s, d) in enumerate(order):
-        cl, eff, comp, lab = meta(c)
+        cl, eff, comp, _ = meta(c)
+        lab = lab2(c, d)
         y = 0.97 - dy * (i + 1.15)
         if i % 2 == 0:
             tx.add_patch(plt.Rectangle((-0.01, y - dy * 0.82), 1.02, dy, color='#f4f4f4', lw=0,
@@ -190,6 +212,7 @@ def main():
             tx.text(x + (0.035 if j == 0 else 0), y, v, fontsize=5.6, va='top', transform=tx.transAxes,
                     color=INK if (j != 2 or leaks(r) or c == 'none') else '#1a7f37')
     tx.text(0, 0.97 - dy * (n + 1.3), '≥ (green): not significant; bound (4.65/d_hi)² from 95% CI of d.\n'
+            '† second c220g1 node (same 35 W/pkg; slowdown vs its own none).\n'
             '¹ honest Decapsulate, 1 thread, stock RAPL, vs none (10×100).\n'
             '   Pins lose turbo here (3.2 GHz → pin); capped attack load: (a).'
             + (f'\n² GL-style: daemon started fresh; left in its post-attack state\n'
