@@ -1,0 +1,56 @@
+host=node0.kalab-331745.michigan-bigdata-pg0.wisc.cloudlab.us date=2026-12-16T09:48:23-06:00 key=1 bit=2 threads=300 iters=100 rounds=10 pstate_backend=hwp roundrobin=1
+defenses=none noise_40000 noise_50000 noise_60000 noise_70000 noise_80000 noise_90000
+cpu:        Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz
+driver:    intel_pstate
+pstate:    active  no_turbo=0
+governor:  powersave
+min/max:   800000 / 3000000 kHz
+RAPL package-0 c0:   long_term limit=45000000 max=85000000 window=999424us
+RAPL package-0 c1:   short_term limit=102000000 max=187000000 window=1952us
+RAPL package-1 c0:   long_term limit=45000000 max=85000000 window=999424us
+RAPL package-1 c1:   short_term limit=102000000 max=187000000 window=1952us
+PLATFORM_INFO(0xCE)=0x8007082cf3811600  PERF_CTL(0x199) cpu0=0x1e00  PKG_POWER_LIMIT(0x610)=0x3833000148168
+--- uname
+Linux node0.kalab-331745.michigan-bigdata-pg0.wisc.cloudlab.us 5.4.0-212-generic #232-Ubuntu SMP Sat Mar 15 15:34:35 UTC 2025 x86_64 x86_64 x86_64 GNU/Linux
+--- microcode
+microcode	: 0x2007006
+--- lscpu
+Architecture:                       x86_64
+CPU op-mode(s):                     32-bit, 64-bit
+Byte Order:                         Little Endian
+Address sizes:                      46 bits physical, 48 bits virtual
+CPU(s):                             40
+On-line CPU(s) list:                0-39
+Thread(s) per core:                 2
+Core(s) per socket:                 10
+Socket(s):                          2
+NUMA node(s):                       2
+Vendor ID:                          GenuineIntel
+CPU family:                         6
+Model:                              85
+Model name:                         Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz
+Stepping:                           4
+CPU MHz:                            800.058
+CPU max MHz:                        3000.0000
+CPU min MHz:                        800.0000
+BogoMIPS:                           4400.00
+Virtualization:                     VT-x
+L1d cache:                          640 KiB
+L1i cache:                          640 KiB
+L2 cache:                           20 MiB
+L3 cache:                           27.5 MiB
+NUMA node0 CPU(s):                  0-9,20-29
+NUMA node1 CPU(s):                  10-19,30-39
+Vulnerability Gather data sampling: Mitigation; Microcode
+Vulnerability Itlb multihit:        KVM: Mitigation: Split huge pages
+Vulnerability L1tf:                 Mitigation; PTE Inversion; VMX conditional cache flushes, SMT vulnerable
+Vulnerability Mds:                  Mitigation; Clear CPU buffers; SMT vulnerable
+Vulnerability Meltdown:             Mitigation; PTI
+Vulnerability Mmio stale data:      Mitigation; Clear CPU buffers; SMT vulnerable
+Vulnerability Retbleed:             Mitigation; IBRS
+Vulnerability Spec store bypass:    Mitigation; Speculative Store Bypass disabled via prctl and seccomp
+Vulnerability Spectre v1:           Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:           Mitigation; IBRS; IBPB conditional; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected
+Vulnerability Srbds:                Not affected
+Vulnerability Tsx async abort:      Mitigation; Clear CPU buffers; SMT vulnerable
+Flags:                              fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cdp_l3 invpcid_single pti intel_ppin ssbd mba ibrs ibpb stibp tpr_shadow vnmi flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm cqm mpx rdt_a avx512f avx512dq rdseed adx smap clflushopt clwb intel_pt avx512cd avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local dtherm ida arat pln pts hwp hwp_act_window hwp_epp hwp_pkg_req pku ospke md_clear flush_l1d arch_capabilities
