@@ -877,3 +877,82 @@ Fresh node: ran setup-cloudlab.sh first (pstate-check HONORED). `PL1=35 NODE=c22
 - Masking (masking-c220g1-1209): mul 652→3423 ns ×5.25, sqr 487→2367 ns ×4.86, add ×2.04, rand_fp2 553 ns.
   ladder 2.87→14.34 ms (×5.00), derive_b 14.84→72.54 ms (×4.89) ⇒ decaps ≥ +194% (lower bound, estimate).
 - ⇒ Both nodes agree on every Class 1 verdict and cost to within ~1 point. Fig 9 redrawn with both nodes.
+
+## GOLDILOCKS-STYLE ONLINE SCHEDULER (c220g1 only) — for Fig 4 (Class 2) and Fig 8 (summary)
+
+### Goal
+Evaluate a simplified, user-space, Goldilocks-style online scheduler [Chun et al., S&P'26] that
+steps the P-state down whenever the power cap binds, and compare it to calibrated pinning.
+Questions to answer with numbers:
+1. Which P-state does it converge to? (Expect 1.9 GHz = our calibrated pin on c220g1 at 35 W/pkg.)
+2. How long does convergence take, and how many step-downs?
+3. Does it leak during convergence (cold) and after convergence (warm)? Report d, 95% CI, K99.
+4. Cost: attack-load slowdown (cold and warm) and honest single-decaps cost (see below).
+Call it "Goldilocks-style" everywhere. It is NOT Goldilocks: no cooldown, no revisits,
+no leakage bound.
+
+### Platform
+- c220g1 ONLY, PL1 = 35 W per package (same as the rest of the Class 2 matrix), set via hbctl.sh.
+- `modprobe msr`, run the daemon as root.
+- P-state control: IA32_PERF_CTL (0x199), ratio in bits 15:8, written to EVERY logical CPU
+  (both SMT siblings), same as the pin defenses.
+
+### Daemon: tools/gl_sched.c (new; C, no dependencies)
+- Start: write ratio 32 (3.2 GHz) to all logical CPUs.
+- Every 1 ms (clock_nanosleep, absolute deadlines): for each physical core, read APERF (0xE8)
+  and MPERF (0xE7) via pread on /dev/cpu/N/msr; actual_MHz = base_MHz(2400) * dAPERF/dMPERF.
+  Use one logical CPU per physical core to cut MSR reads.
+- Throttle rule (Goldilocks's AMD rule): if ANY core's actual_MHz < requested_MHz - 50 for 5
+  consecutive samples → step requested ratio down by 1 on ALL logical CPUs, reset the counters.
+  Never step up. Floor = ratio 12 (1.2 GHz).
+- Log CSV to $OUT/gl_traj_<config>_<round>.csv: t_ms, requested_ratio, pkg0_mean_MHz,
+  pkg1_mean_MHz, step_event(0/1). Flush on exit.
+- SIGTERM: stop, leave the P-state as is (hbctl reset handles restore between configs).
+- Pin the daemon to CPU 0 (sched_setaffinity). Record its own CPU time (getrusage) at exit.
+
+### New matrix configurations (add to run_defense_matrix.sh, same round-robin)
+Run in ONE session with: `none`, `pin19`, `gl_warm`, `gl_cold`. 10 rounds × 100 batches/side,
+identical to the existing Class 2 rows. hbctl reset between configurations.
+- `gl_cold`: before EVERY batch, restart gl_sched from ratio 32. Each batch therefore runs
+  while the scheduler is converging (worst case for the defense).
+- `gl_warm`: at the start of the config's slot in each round, start gl_sched and run the
+  attack load (unmeasured) for 60 s so it converges; then measure the 100 batches/side with
+  the daemon still running and NOT restarted.
+- Library dispatcher: no defense (upstream code path). The defense is the daemon only.
+
+### Honest cost (single decapsulation, default PL1, 1 thread, same harness as other honest costs)
+Measure TWO numbers and report both:
+- `gl_honest_cold`: daemon started fresh at the default power limit (no throttling expected,
+  so it should stay at 3.2 GHz; expected cost ≈ 0).
+- `gl_honest_after_attack`: daemon left in the state it reached after the gl_warm run
+  (expected ≈ 1.9 GHz, so cost ≈ pin19's +64%). This shows the scheduler does not recover
+  turbo without revisits.
+
+### Sanity checks (stop and report if any fail)
+1. Converged ratio in every gl_warm round equals the calibrated c220g1 pin (19). If it lands
+   at 18 or 20, report it; do not tune the rule.
+2. turbostat during gl_warm: busy MHz ≈ requested (within 50 MHz), package power < PL1.
+3. Daemon CPU time < 1% of wall time. If higher, report it (it is overhead of the defense).
+4. Baseline `none` d in this session within the range of earlier c220g1 baselines (0.70–0.85).
+
+### Outputs
+- `round_stats.py` on gl_cold, gl_warm, none, pin19: d, 95% bootstrap CI over rounds, K99
+  (≥ bound if not significant), attack-load slowdown vs `none` in the same session.
+- From the trajectories: converged ratio per round, time to converge (start → last step-down,
+  median and max over rounds), number of step-downs.
+- Print one summary block with all numbers above, ready to quote in the paper.
+
+### Figures (update existing scripts; do not create new figures)
+- fig4_class2 panel (a) c220g1: add gl_warm and gl_cold as a new marker
+  (e.g. down-triangle, filled = warm, hollow = cold), legend "Goldilocks-style (online)".
+  Panel (b) c220g5 unchanged; caption note: "Goldilocks-style: c220g1 only."
+- fig7_summary (paper Fig 8): add both points to panel (a) (Class 2 color, medium-effort
+  marker: new daemon code) and two rows to the table in panel (b):
+  "GL-style, warm" and "GL-style, cold"; scope "node-wide, root"; K99; cost column =
+  gl_honest_cold (and note gl_honest_after_attack in the caption or a footnote).
+  Recompute the Pareto front with the new points.
+- Keep all other points and styling unchanged. Regenerate PNGs at the same size.
+
+### Time budget
+Implement + test daemon: ~1–2 h. Matrix: 4 configs × 10 rounds, the same as one Class 2
+session plus 60 s convergence per gl_warm slot. Report the estimated wall time before starting.
