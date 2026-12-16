@@ -1,0 +1,18 @@
+config                f0/f1 ms    Δ ms [95% CI over rounds]       p   σ_w       d [95% boot]       K99 [range]   slow   σ_n
+none            1007.5/995.4   -12.08 [-14.13,-10.03]         0.0000  21.5  0.56 [0.47,0.66]        68 [49,96]             
+pin_18          1027.6/1027.7   +0.04 [ -1.01, +1.09]         0.9403  10.4  0.00 [0.00,0.10]  1846029 [2367,∞]  +2.6%    ~0
+pin_min         1526.0/1526.6   +0.57 [ -0.72, +1.86]         0.3461  15.9  0.04 [0.00,0.11]    17035 [1899,∞] +52.4%    ~0
+
+robust check (per-round median difference, 95% t-CI over rounds; excess kurtosis of residuals):
+  none           Δmed -11.91 [-14.60, -9.23]  kurt  71.9
+  pin_18         Δmed  +0.16 [ -1.08, +1.39]  kurt  11.2
+  pin_min        Δmed  +0.38 [ -1.72, +2.47]  kurt   3.2
+
+per-round Δ (ms):
+  none            -13.4  -10.8  -10.5  -11.5  -13.7  -16.1   -8.2  -16.3  -12.2   -8.1
+  pin_18           -0.2   +0.3   +0.6   -0.0   -1.6   -1.5   -2.2   +2.5   +1.4   +1.1
+  pin_min          +1.8   +4.2   +1.1   -1.6   +0.1   +0.4   -2.1   +1.6   -0.1   +0.2
+
+Class 4 model check, using Δ_ref=-12.08 ms and σ_ref=21.5 ms: d_pred = |Δ_ref| / σ_w(config)
+  pin_18         d_meas=0.00  d_pred=1.16
+  pin_min        d_meas=0.04  d_pred=0.76
