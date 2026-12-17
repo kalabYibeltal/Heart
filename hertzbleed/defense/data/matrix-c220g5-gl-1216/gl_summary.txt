@@ -1,0 +1,33 @@
+== Goldilocks-style scheduler, matrix-c220g5-gl-1216 (c220g5, 45 W/pkg)
+-- leak (round_stats, 95% bootstrap CI over rounds; slowdown vs same-session none)
+none     rounds=10 Δ=-10.14 ms [-13.27,-7.01] σ_w= 12.5 d=0.81 [0.63,0.97] K99      33 slow=  +0.0%
+pin_18   rounds=10 Δ= -0.80 ms [-3.02,+1.41] σ_w=  8.4 d=0.10 [0.00,0.29] K99   ≥ 259 slow=  +4.3%
+gl_warm  rounds=10 Δ=+61.18 ms [-42.76,+165.11] σ_w= 16.2 d=3.78 [0.54,9.53] K99     ≥ 0 slow= +44.9%
+gl_cold  rounds=10 Δ=-12.35 ms [-16.17,-8.54] σ_w= 17.9 d=0.69 [0.52,0.85] K99      45 slow= +11.0%
+-- gl_warm trajectories (per round)
+  gl_traj_gl_warm_r1.csv.gz: final ratio 15, steps 15, attack start 12.2 s, last step 12.364 s → attack-start→last-step 194 ms, steps after warm-up 0
+  gl_traj_gl_warm_r2.csv.gz: final ratio 8, steps 22, attack start 12.2 s, last step 80.508 s → attack-start→last-step 68284 ms, steps after warm-up 7
+  gl_traj_gl_warm_r3.csv.gz: final ratio 14, steps 16, attack start 12.3 s, last step 183.318 s → attack-start→last-step 171039 ms, steps after warm-up 1
+  gl_traj_gl_warm_r4.csv.gz: final ratio 16, steps 14, attack start 12.2 s, last step 12.385 s → attack-start→last-step 182 ms, steps after warm-up 0
+  gl_traj_gl_warm_r5.csv.gz: final ratio 15, steps 15, attack start 12.3 s, last step 142.437 s → attack-start→last-step 130114 ms, steps after warm-up 1
+  gl_traj_gl_warm_r6.csv.gz: final ratio 13, steps 17, attack start 12.2 s, last step 72.135 s → attack-start→last-step 59966 ms, steps after warm-up 2
+  gl_traj_gl_warm_r7.csv.gz: final ratio 14, steps 16, attack start 12.2 s, last step 192.585 s → attack-start→last-step 180415 ms, steps after warm-up 1
+  gl_traj_gl_warm_r8.csv.gz: final ratio 8, steps 22, attack start 9.3 s, last step 168.763 s → attack-start→last-step 159418 ms, steps after warm-up 5
+  gl_traj_gl_warm_r9.csv.gz: final ratio 15, steps 15, attack start 13.2 s, last step 178.778 s → attack-start→last-step 165586 ms, steps after warm-up 1
+  gl_traj_gl_warm_r10.csv.gz: final ratio 14, steps 16, attack start 12.2 s, last step 90.120 s → attack-start→last-step 77956 ms, steps after warm-up 1
+  converged ratio per round: [15, 8, 14, 16, 15, 13, 14, 8, 15, 14]; time to converge (attack start → last step) median 104035 ms, max 180415 ms; step-downs median 16 (max 22); step-downs during measurement: 19
+-- gl_cold trajectories (per batch = segment between resets)
+  batches 2000; end-of-batch ratio counts {14: 4, 15: 1901, 16: 85, 25: 10}; reset→last step median 151 ms (max 7029); steps/batch median 15 (max 16)
+-- sanity checks
+  1 converged ratio == 18 in every gl_warm round: FAIL ([15, 8, 14, 16, 15, 13, 14, 8, 15, 14])
+  2 gl_warm (measurement phase) per-sample |pkg MHz − requested| ≤ 50 (95th pct 14 MHz, median 0) and turbostat power < 45 W: PASS; pkg0 1298 MHz 37.8 W, pkg1 1298 MHz 36.7 W
+  3 daemon CPU < 1% of wall: FAIL (median 29.5% of one CPU = 0.74% of the 40-CPU node)
+  4 none d in (0.8, 1.75): PASS (d=0.81 [0.63,0.97])
+-- honest single-request cost (cost-c220g5-gl-1216, default PL1, 1 thread)
+arm               ms/decaps     sd overhead vs none [95% CI over rounds]
+none                  22.15   0.11                                    —
+pin_18                37.23   0.16                +68.1% [+67.3, +68.8]
+gl_honest_cold        27.60   0.78                +24.6% [+21.9, +27.3]
+gl_honest_after_attack      82.29   2.01             +271.5% [+264.9, +278.1]
+  gl_honest_cold: daemon ratio at end of bench per round [25, 29, 23, 28, 23, 25, 25, 26, 23, 24]
+  gl_honest_after_attack: daemon ratio at end of bench per round [8, 8, 8, 8, 8, 8, 8, 8, 8, 8]
