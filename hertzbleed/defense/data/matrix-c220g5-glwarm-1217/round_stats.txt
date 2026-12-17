@@ -1,0 +1,14 @@
+config                f0/f1 ms    Δ ms [95% CI over rounds]       p   σ_w       d [95% boot]       K99 [range]   slow   σ_n
+none             529.3/517.2   -12.08 [-16.11, -8.05]         0.0001  12.4  0.97 [0.72,1.27]        23 [13,42]             
+gl_warm         1055.7/1112.0  +56.25 [ -9.35,+121.85]         0.0844  22.0  2.56 [0.47,4.59]          3 [1,97] +107.1%  18.2
+
+robust check (per-round median difference, 95% t-CI over rounds; excess kurtosis of residuals):
+  none           Δmed -12.67 [-16.31, -9.04]  kurt  53.6
+  gl_warm        Δmed +55.78 [-10.42,+121.97]  kurt  19.0
+
+per-round Δ (ms):
+  none            -11.5  -11.2  -20.3   -4.9  -20.6   -5.8  -16.3  -12.5  -11.7   -6.2
+  gl_warm        +271.2 +116.1 +136.8  +39.1   +2.1   +1.3   +0.6   +1.5   -5.8   -0.4
+
+Class 4 model check, using Δ_ref=-12.08 ms and σ_ref=12.4 ms: d_pred = |Δ_ref| / σ_w(config)
+  gl_warm        d_meas=2.56  d_pred=0.55
