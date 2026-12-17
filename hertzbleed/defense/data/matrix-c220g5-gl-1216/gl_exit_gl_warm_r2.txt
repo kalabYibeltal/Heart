@@ -1,0 +1,1 @@
+GL_EXIT final_ratio=8 steps=22 resets=0 cpu_s=161.329 wall_s=363.336 cpu_frac=0.44402 cores=20 backend=hwp
