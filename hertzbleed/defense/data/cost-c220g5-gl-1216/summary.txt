@@ -1,0 +1,5 @@
+arm               ms/decaps     sd overhead vs none [95% CI over rounds]
+none                  22.15   0.11                                    —
+pin_18                37.23   0.16                +68.1% [+67.3, +68.8]
+gl_honest_cold        27.60   0.78                +24.6% [+21.9, +27.3]
+gl_honest_after_attack      82.29   2.01             +271.5% [+264.9, +278.1]
