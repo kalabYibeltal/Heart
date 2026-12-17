@@ -4,7 +4,8 @@ sharing a log noise axis: (a) per-sample spread σ_w, (b) Cohen's d with the mod
 d = |Δ0| / sqrt(σ0² + σn²) (σn = k·N fitted to the excess variance), (c) slowdown.
 c220g1: matrix-c220g1-final-2-* (35 W/pkg, 10 rounds) plus the 40–90 ms points from
 matrix-c220g1-noise-* (same setting, separate run with its own `none`). c220g5 (45 W/pkg, 10 rounds) as hollow
-markers: matrix-c220g5-final-2-*. Override the c220g1 dir with FIG5_DIR=... for testing.
+markers: matrix-c220g5-final-2-* plus the 40–90 ms points from matrix-c220g5-noise-12* (45 W/pkg, 10 rounds,
+own `none`; the older matrix-c220g5-noise-1129-* dirs are a different node/PL1 and are NOT read). Override the c220g1 dir with FIG5_DIR=... for testing.
 Single-hue sequential ramp (noise magnitude is ordered); one hue for every panel."""
 import glob
 import os
@@ -39,9 +40,10 @@ def main():
     g5 = latest('matrix-c220g5-final-2-*')
     # extra noise points 40–90 ms (c220g1, 35 W/pkg, 10 rounds, own `none`)
     gx = [] if os.environ.get('FIG5_DIR') else sorted(glob.glob(os.path.join(DATA, 'matrix-c220g1-noise-*')))
-    used(g1, *gx, g5)
+    g5x = [] if os.environ.get('FIG5_DIR') else sorted(glob.glob(os.path.join(DATA, 'matrix-c220g5-noise-12[0-9][0-9]')))
+    used(g1, *gx, g5, *g5x)
     s1, ref1 = series(g1, gx)
-    s5, ref5 = series(g5)
+    s5, ref5 = series(g5, g5x)
     X0 = 300  # where `none` is drawn on the log axis (µs)
 
     def xs(s):
@@ -93,11 +95,14 @@ def main():
     LAB = {1000, 10000, 30000, 100000}  # label a subset; 30–100 ms is dense on the log axis
     for (n, r, sl), x, c in zip(s1, xs(s1), cols):
         ax.vlines(x, 0, sl, color=c, lw=5 if n < 30000 else 3)
-        if n in LAB:
+        if n == max(LAB):  # right of the last bar: the c220g5 diamonds sit above-left of it
+            ax.text(x * 1.1, sl, f'+{sl:.0f}%', ha='left', va='center', fontsize=6, color=INK)
+        elif n in LAB:
             ax.text(x / 1.08, sl + 3, f'+{sl:.0f}%', ha='right', va='bottom', fontsize=6, color=INK)
     for (n, r, sl), x in zip(s5, xs(s5)):
         if n:
             ax.scatter(x * 1.12, sl, facecolor='white', edgecolor=INK2, marker='D', s=16, lw=0.8, zorder=3)
+        if n in LAB and n != 30000:  # 30 ms label would sit on the 40 ms diamond
             ax.text(x * 1.22, sl, f'+{sl:.0f}%', ha='left', va='center', fontsize=6, color=INK2)
     ax.set_ylabel('slowdown (%)')
     ax.set_ylim(0, max(sl for _, _, sl in s1 + s5) * 1.25 + 5)
