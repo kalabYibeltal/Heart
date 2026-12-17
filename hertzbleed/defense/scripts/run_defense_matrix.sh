@@ -107,7 +107,9 @@ set_mode() {  # non-HWP only: intel_pstate active|passive
 prep_cfg() {
   [[ -n ${DRY:-} ]] && return 0
   if is_gl "$1"; then
-    set_mode passive   # the daemon writes PERF_CTL itself; active mode would overwrite it
+    set_mode passive   # msr: the daemon writes PERF_CTL itself; active mode would overwrite it
+    # hwp: the daemon writes HWP_REQUEST; dynamic boost would rewrite the first request (see hbctl hwp)
+    [[ $PSTATE_BACKEND == hwp ]] && { echo 0 | sudo tee /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost >/dev/null; }
   elif is_pstate "$1"; then
     set_mode passive
     # preset every CPU (incl. idle SMT siblings) so no stale higher request lifts a core
@@ -126,12 +128,12 @@ post_cfg() {
     turbo_off) "$HERE/hbctl.sh" turbo on >/dev/null ;;
     pin_min)   "$HERE/hbctl.sh" unpin >/dev/null ;;
   esac
-  is_pstate "$1" && [[ $PSTATE_BACKEND == hwp ]] && "$HERE/hbctl.sh" hwp-reset >/dev/null
+  { is_pstate "$1" || is_gl "$1"; } && [[ $PSTATE_BACKEND == hwp ]] && "$HERE/hbctl.sh" hwp-reset >/dev/null
   return 0
 }
 gl_stop() { [[ -f $OUT/.gl.pid ]] || return 0; sudo kill -TERM "$(cat "$OUT/.gl.pid")" 2>/dev/null || true
   while sudo kill -0 "$(cat "$OUT/.gl.pid")" 2>/dev/null; do sleep 0.2; done; rm -f "$OUT/.gl.pid"; }
-trap 'gl_stop; post_cfg turbo_off; post_cfg pin_min; set_mode active' EXIT
+trap 'gl_stop; post_cfg turbo_off; post_cfg pin_min; set_mode active; [[ $PSTATE_BACKEND == hwp && -z ${DRY:-} ]] && "$HERE/hbctl.sh" hwp-reset >/dev/null' EXIT
 
 run_pair() {  # run_pair <defense> <round>: flip0 then flip1
   local d=$1 r=$2 tspid= cmd glenv=

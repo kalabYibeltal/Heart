@@ -1,15 +1,21 @@
-// gl_sched.c — simplified user-space "Goldilocks-style" online P-state scheduler (c220g1, msr backend).
+// gl_sched.c — simplified user-space "Goldilocks-style" online P-state scheduler (c220g1 msr, c220g5 hwp).
 //
 // NOT Goldilocks [Chun et al., S&P'26]: no cooldown, no revisits, no leakage bound. Rule (Goldilocks's
 // AMD rule): every 1 ms read APERF/MPERF on one logical CPU per physical core; if ANY busy core runs
 // below (requested − 50 MHz) for 5 consecutive samples, step the requested ratio down by 1 on ALL
-// logical CPUs (IA32_PERF_CTL 0x199, ratio in bits 15:8). Never step up. Floor = ratio 12.
+// logical CPUs. Never step up. Floor = the CPU's min ratio.
+// Backend (auto: HWP if IA32_PM_ENABLE 0x770 bit 0 is set):
+//   msr: IA32_PERF_CTL 0x199, ratio in bits 15:8 (c220g1; intel_pstate passive).
+//   hwp: IA32_HWP_REQUEST 0x774 min=max=R, desired=0, EPP/window kept (c220g5; same write as
+//        `hbctl.sh hwp R`, on every logical CPU incl. SMT siblings; set hwp_dynamic_boost=0 first).
+// Defaults from MSRs: start -s = 1-core max turbo (0x1AD bits 7:0), floor -f = min ratio (0xCE 47:40),
+// base -b = 100 MHz × non-turbo ratio (0xCE 15:8). c220g1: 32/12/2400 (as before); c220g5: 30/8/2200.
 //
-//   sudo gl_sched -o traj.csv [-p pidfile] [-s 32] [-f 12] [-b 2400] [-m 50] [-k 5]
+//   sudo gl_sched -o traj.csv [-p pidfile] [-s R] [-f R] [-b MHz] [-m 50] [-k 5] [-B msr|hwp]
 //
 // Signals: SIGUSR1 = restart (ratio back to start, counters cleared; used by gl_cold before every
 // batch via sike_local HB_GL_RESET_PID); SIGTERM/SIGINT = stop, P-state left as is.
-// intel_pstate must be in passive mode (userspace governor), otherwise the kernel rewrites PERF_CTL.
+// msr: intel_pstate must be in passive mode (userspace governor), otherwise the kernel rewrites PERF_CTL.
 //
 // CSV: t_ms,requested_ratio,pkg0_mean_MHz,pkg1_mean_MHz,step_event,reset
 //   step_event 1 = step-down at this sample; reset 1 = SIGUSR1 restart at this sample.
@@ -31,6 +37,10 @@
 #include <unistd.h>
 
 #define MSR_PERF_CTL 0x199
+#define MSR_HWP_REQUEST 0x774
+#define MSR_PM_ENABLE 0x770
+#define MSR_PLATFORM_INFO 0xCE
+#define MSR_TURBO_RATIO 0x1AD
 #define MSR_MPERF 0xE7
 #define MSR_APERF 0xE8
 #define MAXCPU 512
@@ -41,7 +51,7 @@ static volatile sig_atomic_t stop_flag, reset_flag;
 static void on_term(int s) { (void)s; stop_flag = 1; }
 static void on_usr1(int s) { (void)s; reset_flag = 1; }
 
-static int ncpu, fd[MAXCPU];
+static int ncpu, fd[MAXCPU], hwp;
 static int nrep, rep[MAXCPU], rep_pkg[MAXCPU];
 
 static int read_int(const char *path) {
@@ -59,9 +69,10 @@ static uint64_t rd(int cpu, uint32_t reg) {
 
 static void set_ratio(int r) {
   for (int c = 0; c < ncpu; c++) {
-    uint64_t v = rd(c, MSR_PERF_CTL);
-    v = (v & ~0xff00ULL) | ((uint64_t)r << 8);
-    if (pwrite(fd[c], &v, 8, MSR_PERF_CTL) != 8) { perror("wrmsr"); exit(1); }
+    uint32_t reg = hwp ? MSR_HWP_REQUEST : MSR_PERF_CTL;
+    uint64_t v = rd(c, reg);
+    v = hwp ? (v & ~0xffffffULL) | ((uint64_t)r << 8) | (uint64_t)r : (v & ~0xff00ULL) | ((uint64_t)r << 8);
+    if (pwrite(fd[c], &v, 8, reg) != 8) { perror("wrmsr"); exit(1); }
   }
 }
 
@@ -73,8 +84,9 @@ static double now_ms(void) {
 
 int main(int argc, char **argv) {
   const char *out = NULL, *pidfile = NULL;
-  int start = 32, floor_r = 12, base = 2400, margin = 50, consec = 5, o;
-  while ((o = getopt(argc, argv, "o:p:s:f:b:m:k:")) != -1) switch (o) {
+  int start = 0, floor_r = 0, base = 0, margin = 50, consec = 5, o;
+  const char *backend = NULL;
+  while ((o = getopt(argc, argv, "o:p:s:f:b:m:k:B:")) != -1) switch (o) {
     case 'o': out = optarg; break;
     case 'p': pidfile = optarg; break;
     case 's': start = atoi(optarg); break;
@@ -82,7 +94,8 @@ int main(int argc, char **argv) {
     case 'b': base = atoi(optarg); break;
     case 'm': margin = atoi(optarg); break;
     case 'k': consec = atoi(optarg); break;
-    default: fprintf(stderr, "usage: %s -o traj.csv [-p pidfile] [-s 32] [-f 12] [-b 2400] [-m 50] [-k 5]\n", argv[0]); return 2;
+    case 'B': backend = optarg; break;
+    default: fprintf(stderr, "usage: %s -o traj.csv [-p pidfile] [-s R] [-f R] [-b MHz] [-m 50] [-k 5] [-B msr|hwp]\n", argv[0]); return 2;
   }
   if (!out) { fprintf(stderr, "-o required\n"); return 2; }
 
@@ -102,6 +115,14 @@ int main(int argc, char **argv) {
       rep[nrep++] = c;
     }
   }
+
+  hwp = backend ? !strcmp(backend, "hwp") : (int)(rd(0, MSR_PM_ENABLE) & 1);
+  uint64_t pi = rd(0, MSR_PLATFORM_INFO);
+  if (!base) base = (int)((pi >> 8) & 0xff) * 100;
+  if (!floor_r) floor_r = (int)((pi >> 40) & 0xff);
+  if (!start) start = (int)(rd(0, MSR_TURBO_RATIO) & 0xff);
+  fprintf(stderr, "gl_sched backend=%s start=%d floor=%d base=%d MHz margin=%d consec=%d cores=%d\n",
+          hwp ? "hwp" : "msr", start, floor_r, base, margin, consec, nrep);
 
   FILE *csv = fopen(out, "w");
   if (!csv) { perror(out); return 1; }
@@ -164,7 +185,7 @@ int main(int argc, char **argv) {
   getrusage(RUSAGE_SELF, &ru);
   double cpu_s = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
   double wall_s = (now_ms() - t0) / 1e3;
-  printf("GL_EXIT final_ratio=%d steps=%d resets=%d cpu_s=%.3f wall_s=%.3f cpu_frac=%.5f cores=%d\n", req, steps,
-         resets, cpu_s, wall_s, wall_s > 0 ? cpu_s / wall_s : 0, nrep);
+  printf("GL_EXIT final_ratio=%d steps=%d resets=%d cpu_s=%.3f wall_s=%.3f cpu_frac=%.5f cores=%d backend=%s\n", req,
+         steps, resets, cpu_s, wall_s, wall_s > 0 ? cpu_s / wall_s : 0, nrep, hwp ? "hwp" : "msr");
   return 0;
 }

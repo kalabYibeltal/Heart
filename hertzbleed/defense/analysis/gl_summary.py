@@ -3,7 +3,7 @@
 
   gl_summary.py MATRIX_DIR [COST_DIR]
 
-Leak: round_stats on none, pin_19, gl_warm, gl_cold (d, 95% bootstrap CI over rounds, K99 or its
+Leak: round_stats on none, pin_<CAL_PIN>, gl_warm, gl_cold (d, 95% bootstrap CI over rounds, K99 or its
 bound, slowdown vs the same session's none). Trajectories (gl_traj_<cfg>_r<r>.csv.gz):
   gl_warm: per round converged ratio, time to converge = attack start → last step-down (attack start =
            first sample where both packages have a busy core), step-downs, step-downs after warm-up.
@@ -23,9 +23,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import round_stats  # noqa: E402
 import turbostat_parse  # noqa: E402
 
-CAL_PIN = 19          # calibrated c220g1 pin at 35 W/pkg (original node)
-PL1 = 35.0
-BASE_RANGE = (0.70, 0.85)
+# per node type (taken from the matrix dir name): calibrated pin, PL1/pkg, range of earlier `none` d
+NODE = {'c220g1': (19, 35.0, (0.70, 0.85)),   # c220g1 pin 1.9 GHz at 35 W/pkg (original node)
+        'c220g5': (18, 45.0, (0.80, 1.75))}   # c220g5 pin 1.8 GHz at 45 W/pkg (final-1-1209); none d 0.81–1.73
+CAL_PIN, PL1, BASE_RANGE = NODE['c220g1']
 
 
 def traj(path):
@@ -45,10 +46,13 @@ def k99s(r):
 
 
 def main(d, cdir=None):
+    global CAL_PIN, PL1, BASE_RANGE
+    node = 'c220g5' if 'c220g5' in os.path.basename(d) else 'c220g1'
+    CAL_PIN, PL1, BASE_RANGE = NODE[node]
     rng = lambda: np.random.default_rng(1)  # noqa: E731
-    R = {c: round_stats.analyse(d, c, 100, rng()) for c in ('none', 'pin_19', 'gl_warm', 'gl_cold')}
+    R = {c: round_stats.analyse(d, c, 100, rng()) for c in ('none', f'pin_{CAL_PIN}', 'gl_warm', 'gl_cold')}
     ref = R['none']
-    print(f'== Goldilocks-style scheduler, {os.path.basename(d)} (c220g1, {PL1:.0f} W/pkg)')
+    print(f'== Goldilocks-style scheduler, {os.path.basename(d)} ({node}, {PL1:.0f} W/pkg)')
     print('-- leak (round_stats, 95% bootstrap CI over rounds; slowdown vs same-session none)')
     for c, r in R.items():
         if r is None:
@@ -110,7 +114,8 @@ def main(d, cdir=None):
         m = re.search(r'cpu_frac=([\d.]+)', open(f).read())
         if m:
             fr.append(float(m[1]))
-    ncpu = os.cpu_count()
+    m = re.search(r'^CPU\(s\):\s+(\d+)', open(f'{d}/meta.txt').read(), re.M) if os.path.exists(f'{d}/meta.txt') else None
+    ncpu = int(m[1]) if m else os.cpu_count()  # the node that produced the data, not this one
     print(f"  3 daemon CPU < 1% of wall: {'PASS' if fr and max(fr) < 0.01 else 'FAIL'} "
           f"(median {np.median(fr) * 100:.1f}% of one CPU = {np.median(fr) * 100 / ncpu:.2f}% of the {ncpu}-CPU node)"
           if fr else '  3 no gl_exit files')
