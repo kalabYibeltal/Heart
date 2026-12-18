@@ -9,7 +9,9 @@ Shows the cliff at f_cap and that the best pin sits just under it.
 Goldilocks-style online scheduler (tools/gl_sched.c): down-triangles in (a) and (b), filled = warm
 (converged before measuring), hollow = cold (restarted from max turbo before every batch); from
 matrix-c220g1-gl-* (35 W/pkg, msr backend, from 3.2 GHz) and matrix-c220g5-gl-* (45 W/pkg, hwp backend,
-from 3.0 GHz), each a later node with 10 rounds; slowdown vs THAT session's `none`. """
+from 3.0 GHz), each a later node with 10 rounds; slowdown vs THAT session's `none`. c220g5 gl_warm comes from
+matrix-c220g5-glfix-* (gl_sched busy rule fixed: ≥90% busy over the real interval, own core excluded);
+the gl-* warm run ratcheted to 0.8 GHz under the old rule (C1E exit clock on lightly busy cores). """
 import glob
 import re
 
@@ -142,16 +144,17 @@ def main():
     fmin = '0.8'
     p5, _ = panel(axs[1], g5, '(b) c220g5, 45 W/pkg, f_cap ≈ 1.9 GHz', 18, 72)
     for ax, tag in ((axs[0], 'c220g1'), (axs[1], 'c220g5')):
-        gl = sorted(glob.glob(os.path.join(DATA, f'matrix-{tag}-gl-*')))
-        if not gl:
-            continue
-        used(gl[-1])
-        gref = stats(gl[-1], 'none')
-        for c, filled, lab, ty in (('gl_warm', True, 'Goldilocks-style, warm', 0.26),
-                                   ('gl_cold', False, 'Goldilocks-style, cold', 0.36)):
-            r = stats(gl[-1], c) if os.path.exists(os.path.join(gl[-1], f'{c}_f1.txt')) else None
-            if r is None:  # config not run (yet)
-                continue
+        lty = {'c220g1': (0.26, 0.36), 'c220g5': (0.62, 0.84)}[tag]  # label heights clear of other labels
+        for c, filled, lab, ty in (('gl_warm', True, 'Goldilocks-style, warm', lty[0]),
+                                   ('gl_cold', False, 'Goldilocks-style, cold', lty[1])):
+            # c220g5 gl_warm: the fixed-busy-rule rerun (matrix-c220g5-glfix-*) replaces the gl-* run, whose
+            # warm state ratcheted to 0.8 GHz (old rule; diagnosis in data/dip-probe-c220g5-1217)
+            gl = (c == 'gl_warm' and sorted(glob.glob(os.path.join(DATA, f'matrix-{tag}-glfix-*')))) or \
+                sorted(glob.glob(os.path.join(DATA, f'matrix-{tag}-gl-*')))
+            if not gl or not os.path.exists(os.path.join(gl[-1], f'{c}_f1.txt')):
+                continue  # config not run (yet)
+            used(gl[-1])
+            r, gref = stats(gl[-1], c), stats(gl[-1], 'none')
             s = slowdown(r, gref)
             eb(ax, s, r, fmt='v', color=C2, mfc=C2 if filled else 'white', mew=1.0, ms=5, zorder=4)
             ax.annotate(lab, (s, r['d']), xytext=(30, ty), fontsize=6, color=INK, ha='left', va='center',

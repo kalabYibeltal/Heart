@@ -22,6 +22,13 @@
 //   Logged at full 1 ms resolution for LOG_FULL ms after start/each reset and on every event,
 //   otherwise every LOG_EVERY ms (keeps the files small). A core that is idle in a sample
 //   (dMPERF < half the period) has no frequency and is skipped (and its counter cleared).
+// BUSY RULE (fixed 2026-12-17, c220g5 diagnosis in data/dip-probe-c220g5-1217): a core counts only if it was
+// busy ≥ 90% of the REAL time since the previous sample (dMPERF ≥ 0.9·base·elapsed; a lightly busy
+// core runs at the C1E exit clock, while a power-capped core under the attack load is ~100% busy), and the daemon's own
+// physical core (cpu 0 + SMT sibling) is never judged. The old rule (dMPERF ≥ ½·base·1 ms, own core
+// included) let a ~45%-busy core pass when the daemon woke late; on c220g5 that core (cpu 0, half-idle in
+// sike_local's single-threaded setup) runs at the C1E exit clock ≈ 0.8 GHz, so gl_warm ratcheted to the
+// floor. -O restores the old rule (used for matrix-c220g1-gl-1216, matrix-c220g5-gl-1216, -glwarm-1217).
 // On exit prints: GL_EXIT final_ratio steps resets cpu_s wall_s cpu_frac.
 #include <errno.h>
 #include <fcntl.h>
@@ -85,8 +92,12 @@ static double now_ms(void) {
 int main(int argc, char **argv) {
   const char *out = NULL, *pidfile = NULL;
   int start = 0, floor_r = 0, base = 0, margin = 50, consec = 5, o;
-  const char *backend = NULL;
-  while ((o = getopt(argc, argv, "o:p:s:f:b:m:k:B:")) != -1) switch (o) {
+  const char *backend = NULL, *tripf = NULL;
+  int dry = 0, old_rule = 0;
+  while ((o = getopt(argc, argv, "o:p:s:f:b:m:k:B:n:T:O")) != -1) switch (o) {
+    case 'O': old_rule = 1; break;
+    case 'n': tripf = optarg; dry = 1; break;  // diagnostic dry run: log trips (core, last k samples), never step
+    case 'T': tripf = optarg; break;           // log trips the same way, but still step down
     case 'o': out = optarg; break;
     case 'p': pidfile = optarg; break;
     case 's': start = atoi(optarg); break;
@@ -112,6 +123,7 @@ int main(int argc, char **argv) {
     if (read_int(p) == c) {  // first sibling represents the physical core
       snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", c);
       rep_pkg[nrep] = read_int(p);
+      if (!old_rule && c == 0) continue;  // own physical core (daemon pinned to cpu 0): not judged
       rep[nrep++] = c;
     }
   }
@@ -133,7 +145,11 @@ int main(int argc, char **argv) {
   sa.sa_handler = on_term; sigaction(SIGTERM, &sa, NULL); sigaction(SIGINT, &sa, NULL);
   sa.sa_handler = on_usr1; sigaction(SIGUSR1, &sa, NULL);
 
-  int req = start, steps = 0, resets = 0, below[MAXCPU] = {0};
+  int req = start, steps = 0, resets = 0, trips = 0, below[MAXCPU] = {0};
+  FILE *tf = tripf ? fopen(tripf, "w") : NULL;
+  if (tf) fprintf(tf, "t_ms,cpu,pkg,last_mhz...,last_dt_ms...,last_busy...\n");
+  static double hm[MAXCPU][8], hd[MAXCPU][8], hb[MAXCPU][8];
+  double tprev = 0;
   uint64_t a0[MAXCPU], m0[MAXCPU];
   set_ratio(req);
   for (int i = 0; i < nrep; i++) { a0[i] = rd(rep[i], MSR_APERF); m0[i] = rd(rep[i], MSR_MPERF); }
@@ -147,7 +163,8 @@ int main(int argc, char **argv) {
     if (next.tv_nsec >= 1000000000) { next.tv_nsec -= 1000000000; next.tv_sec++; }
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR && !stop_flag && !reset_flag) {}
     if (stop_flag) break;
-    double t = now_ms() - t0;
+    double t = now_ms() - t0, dtms = t - tprev;
+    tprev = t;
     int rst = 0, step = 0;
     if (reset_flag) {
       reset_flag = 0; rst = 1; resets++;
@@ -159,16 +176,30 @@ int main(int argc, char **argv) {
       uint64_t a = rd(rep[i], MSR_APERF), m = rd(rep[i], MSR_MPERF);
       uint64_t da = a - a0[i], dm = m - m0[i];
       a0[i] = a; m0[i] = m;
-      if (dm < idle_thr) { below[i] = 0; continue; }
+      if (old_rule ? dm < idle_thr : dm < (uint64_t)(idle_thr * 1.8 * dtms)) { below[i] = 0; continue; }
       double mhz = (double)base * da / dm;
+      for (int j = 7; j > 0; j--) { hm[i][j] = hm[i][j - 1]; hd[i][j] = hd[i][j - 1]; hb[i][j] = hb[i][j - 1]; }
+      hm[i][0] = mhz; hd[i][0] = dtms; hb[i][0] = dtms > 0 ? dm / (base * 1000.0 * dtms) : 0;
       int pk = rep_pkg[i] & 1;
       sum[pk] += mhz; cnt[pk]++;
       if (!rst) {
         below[i] = mhz < req * 100 - margin ? below[i] + 1 : 0;
-        if (below[i] >= consec) trip = 1;
+        if (below[i] >= consec) {
+          trip = 1;
+          if (tf) {
+            fprintf(tf, "%.3f,%d,%d", t, rep[i], rep_pkg[i]);
+            for (int j = consec - 1; j >= 0; j--) fprintf(tf, ",%.0f", hm[i][j]);
+            for (int j = consec - 1; j >= 0; j--) fprintf(tf, ",%.2f", hd[i][j]);
+            for (int j = consec - 1; j >= 0; j--) fprintf(tf, ",%.2f", hb[i][j]);
+            fprintf(tf, "\n");
+          }
+        }
       }
     }
-    if (trip && req > floor_r) {
+    if (trip) trips++;
+    if (trip && dry) {
+      memset(below, 0, sizeof below);
+    } else if (trip && req > floor_r) {
       req--; set_ratio(req); steps++; step = 1;
       memset(below, 0, sizeof below);
     } else if (trip) {
@@ -181,11 +212,12 @@ int main(int argc, char **argv) {
     }
   }
   fclose(csv);
+  if (tf) fclose(tf);
   struct rusage ru;
   getrusage(RUSAGE_SELF, &ru);
   double cpu_s = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
   double wall_s = (now_ms() - t0) / 1e3;
-  printf("GL_EXIT final_ratio=%d steps=%d resets=%d cpu_s=%.3f wall_s=%.3f cpu_frac=%.5f cores=%d backend=%s\n", req,
-         steps, resets, cpu_s, wall_s, wall_s > 0 ? cpu_s / wall_s : 0, nrep, hwp ? "hwp" : "msr");
+  printf("GL_EXIT trips=%d final_ratio=%d steps=%d resets=%d cpu_s=%.3f wall_s=%.3f cpu_frac=%.5f cores=%d backend=%s rule=%s\n", trips, req,
+         steps, resets, cpu_s, wall_s, wall_s > 0 ? cpu_s / wall_s : 0, nrep, hwp ? "hwp" : "msr", old_rule ? "old" : "fixed");
   return 0;
 }
